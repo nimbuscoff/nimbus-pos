@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SMART POS - อัปโหลดรูปใบเสร็จเข้าตารางพักข้อมูล</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-dark: #3730a3;
+            --primary-light: #eef2ff;
+            --success: #10b981;
+            --success-dark: #059669;
+            --success-light: #ecfdf5;
+            --warning: #f59e0b;
+            --warning-light: #fffbeb;
+            --danger: #ef4444;
+            --dark: #0f172a;
+            --gray-100: #f8fafc;
+            --gray-200: #e2e8f0;
+            --gray-300: #cbd5e1;
+            --gray-500: #64748b;
+            --gray-700: #334155;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Prompt', sans-serif;
+            background: #f1f5f9;
+            color: var(--dark);
+            min-height: 100vh;
+            padding-bottom: 40px;
+        }
+
+        /* Minimal Top Bar */
+        .app-bar {
+            background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%);
+            color: #ffffff;
+            padding: 0.85rem 1rem;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            box-shadow: 0 3px 10px rgba(79, 70, 229, 0.22);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .app-bar-title {
+            font-size: 1rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .app-bar-nav {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .nav-pill-btn {
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            text-decoration: none;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            padding: 0.35rem 0.65rem;
+            border-radius: 8px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            cursor: pointer;
+        }
+
+        .nav-pill-btn:active {
+            background: rgba(255, 255, 255, 0.32);
+        }
+
+        .container {
+            max-width: 560px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        .card {
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 1.15rem;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--gray-200);
+            margin-bottom: 0.9rem;
+        }
+
+        /* 1. Pick / Snap Receipt Buttons */
+        .btn-pick-files {
+            background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%);
+            color: #ffffff;
+            border: none;
+            width: 100%;
+            padding: 1.05rem;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 1.02rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            box-shadow: 0 5px 14px rgba(79, 70, 229, 0.28);
+            cursor: pointer;
+            margin-bottom: 0.6rem;
+        }
+
+        .btn-pick-files:active {
+            transform: scale(0.98);
+        }
+
+        .btn-snap-camera {
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            border: 1.5px solid #a5b4fc;
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .btn-snap-camera:active {
+            transform: scale(0.98);
+        }
+
+        /* 2. Big Upload Button & Background Queue Support */
+        .btn-upload-cloud {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+            color: #ffffff;
+            border: none;
+            width: 100%;
+            padding: 1rem;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 1.05rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.55rem;
+            box-shadow: 0 5px 14px rgba(16, 185, 129, 0.3);
+            cursor: pointer;
+            margin-top: 0.75rem;
+        }
+
+        .btn-upload-cloud:active {
+            transform: scale(0.98);
+        }
+
+        .bg-engine-bar {
+            margin-top: 0.7rem;
+            padding: 0.6rem 0.75rem;
+            border-radius: 10px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            font-size: 0.78rem;
+            color: #065f46;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 7px;
+            background: #dcfce7;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #4f46e5, #10b981);
+            transition: width 0.2s ease;
+        }
+
+        /* 3. Minimal File List Table (Only Sequence # & File Name + Status, NO Horizontal Scroll) */
+        .queue-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .queue-summary-title {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: var(--dark);
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .count-badge {
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            border: 1px solid #c7d2fe;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+        }
+
+        .btn-clear-done {
+            background: #f8fafc;
+            border: 1px solid var(--gray-300);
+            color: var(--gray-700);
+            padding: 0.28rem 0.6rem;
+            border-radius: 7px;
+            font-family: inherit;
+            font-size: 0.74rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .file-table-wrap {
+            width: 100%;
+            overflow-x: hidden;
+            border: 1px solid var(--gray-200);
+            border-radius: 10px;
+        }
+
+        .file-table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: collapse;
+            font-size: 0.83rem;
+        }
+
+        .file-table th {
+            background: #f1f5f9;
+            color: var(--gray-700);
+            font-weight: 700;
+            padding: 0.6rem 0.65rem;
+            text-align: left;
+            border-bottom: 1.5px solid var(--gray-200);
+            font-size: 0.78rem;
+        }
+
+        .file-table td {
+            padding: 0.7rem 0.65rem;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+        }
+
+        .file-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .file-name-text {
+            font-weight: 600;
+            color: var(--dark);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.22rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .status-badge.waiting {
+            background: var(--warning-light);
+            color: #b45309;
+            border: 1px solid #fcd34d;
+        }
+
+        .status-badge.uploading {
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            border: 1px solid #a5b4fc;
+        }
+
+        .status-badge.done {
+            background: var(--success-light);
+            color: #065f46;
+            border: 1px solid #86efac;
+        }
+
+        .status-badge.error {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+
+        .btn-del-row {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 0 4px;
+            margin-left: 4px;
+        }
+
+        .empty-box {
+            text-align: center;
+            padding: 1.5rem 0.75rem;
+            color: var(--gray-500);
+            font-size: 0.82rem;
+            background: #f8fafc;
+            border: 1px dashed var(--gray-300);
+            border-radius: 10px;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172a;
+            color: #ffffff;
+            padding: 0.65rem 1.15rem;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            z-index: 200;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+            white-space: nowrap;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .spin {
+            animation: spinAnim 1s linear infinite;
+        }
+
+        @keyframes spinAnim {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Minimal Top Header with Direct Navigation Links (Can navigate away anytime while background upload continues) -->
+    <header class="app-bar">
+        <div class="app-bar-title">
+            <i data-lucide="cloud-upload" style="width: 20px; height: 20px;"></i>
+            <span>อัปโหลดใบเสร็จเข้าตารางพัก</span>
+        </div>
+        <div class="app-bar-nav">
+            <a href="accounting-entry.html" id="nav-link-accounting" class="nav-pill-btn" title="ไปหน้าสมุดบัญชี">
+                📒 สมุดบัญชี
+            </a>
+            <a href="index.html" id="nav-link-home" class="nav-pill-btn" title="ไปหน้าหลัก POS">
+                🏠 หน้าหลัก
+            </a>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- 1. Minimal Upload & Camera Card -->
+        <div class="card">
+            <input type="file" id="input-multi-files" accept="image/jpeg,image/png,image/webp,image/heic,image/*" multiple style="display: none;">
+            <input type="file" id="input-camera-snap" accept="image/*" capture="environment" style="display: none;">
+
+            <button type="button" class="btn-pick-files" id="btn-pick-files">
+                <i data-lucide="images" style="width: 22px; height: 22px;"></i>
+                <span>เลือกรูปใบเสร็จเข้าตารางพัก (หลายรูปไม่จำกัด)</span>
+            </button>
+
+            <button type="button" class="btn-snap-camera" id="btn-snap-camera">
+                <i data-lucide="camera" style="width: 20px; height: 20px;"></i>
+                <span>ถ่ายรูปใบเสร็จด่วน</span>
+            </button>
+
+            <!-- Upload Button (Non-blocking background engine for fast-handed users) -->
+            <button type="button" class="btn-upload-cloud" id="btn-trigger-upload">
+                <i data-lucide="upload-cloud" style="width: 22px; height: 22px;"></i>
+                <span id="lbl-upload-btn">☁️ Upload ส่งเข้าตารางพักข้อมูล</span>
+            </button>
+
+            <!-- Background Worker Status Bar -->
+            <div class="bg-engine-bar" id="bg-engine-bar">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap;">
+                    <span id="bg-status-text" style="font-weight: 700;">⚡ ระบบอัปโหลดหลังบ้านพร้อมทำงาน (เลือกรูปแล้วไปหน้าอื่นได้ทันที)</span>
+                    <span id="bg-progress-count" style="font-weight: 700;">0/0</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="bg-progress-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Minimal File List Card (Shows ONLY Sequence # and File Name + Upload Status) -->
+        <div class="card">
+            <div class="queue-header">
+                <div class="queue-summary-title">
+                    <span>รายการไฟล์ใบเสร็จ</span>
+                    <span class="count-badge" id="badge-total-files">0 ไฟล์</span>
+                </div>
+                <button type="button" class="btn-clear-done" id="btn-clear-done">
+                    ล้างรายการที่ส่งเสร็จแล้ว
+                </button>
+            </div>
+
+            <div id="empty-state" class="empty-box">
+                ยังไม่มีไฟล์ที่เลือก — กดปุ่มเลือกรูปหรือถ่ายรูปด้านบนได้เลย
+            </div>
+
+            <div id="table-wrapper" class="file-table-wrap hidden">
+                <table class="file-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 62px; text-align: center;">ลำดับ</th>
+                            <th>ชื่อไฟล์</th>
+                            <th style="width: 132px; text-align: right;">สถานะ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="file-queue-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /**
+         * Ultra-Fast Minimal Mobile Receipt Uploader with Persistent Background Queue
+         * Designed for fast-handed users:
+         * - Zero heavy UI, zero image previews, zero AI wait on mobile
+         * - Persists selected files immediately in IndexedDB (`SMART_POS_MOBILE_UPLOAD_QUEUE_DB`)
+         * - Background worker uploads 3 files in parallel with `keepalive` support and auto-retry
+         */
+        class FastMobileReceiptUploader {
+            constructor() {
+                this.gasKey = 'SMART_POS_GOOGLE_SCRIPT_URL';
+                this.storeKey = 'SMART_POS_APP_V1';
+                this.dbName = 'SMART_POS_MOBILE_UPLOAD_QUEUE_DB';
+                this.storeName = 'upload_queue';
+                this.defaultExecUrl = 'https://script.google.com/macros/s/AKfycbx-R8wBiA6_GOMLwWy3VGNpRFqY9WnwFfRwsOMUMCwchqfIr7f5W5f-EEIJ0W7ctUs1/exec';
+
+                this.filesQueue = []; // [{ id, seq, fileName, status: 'waiting'|'uploading'|'done'|'error', imageData, docDate, recordedAt }]
+                this.seqCounter = 0;
+                this.isUploading = false;
+
+                this.initUrlConfig();
+                this.bindEvents();
+                this.restoreQueueFromIndexedDB();
+            }
+
+            initUrlConfig() {
+                const params = new URLSearchParams(window.location.search);
+                const preloadedGas = (window.__PRELOADED_CONFIG__ && window.__PRELOADED_CONFIG__.gasUrl) ? window.__PRELOADED_CONFIG__.gasUrl : '';
+                const queryGas = params.get('gas') || params.get('scriptUrl') || '';
+                if (queryGas) {
+                    localStorage.setItem(this.gasKey, (/\/dev(\?.*)?$/i.test(queryGas) || queryGas.includes('AKfycby0q-')) ? this.defaultExecUrl : queryGas);
+                } else if (preloadedGas) {
+                    localStorage.setItem(this.gasKey, (/\/dev(\?.*)?$/i.test(preloadedGas) || preloadedGas.includes('AKfycby0q-')) ? this.defaultExecUrl : preloadedGas);
+                } else {
+                    const cur = localStorage.getItem(this.gasKey) || '';
+                    if (!cur || /\/dev(\?.*)?$/i.test(cur) || cur.includes('AKfycby0q-')) {
+                        localStorage.setItem(this.gasKey, this.defaultExecUrl);
+                    }
+                }
+
+                // If running inside Google Apps Script Web App, update Accounting link to ?page=accounting
+                if (window.location.hostname.includes('script.google.com') || window.location.hostname.includes('googleusercontent.com')) {
+                    const accLink = document.getElementById('nav-link-accounting');
+                    if (accLink) accLink.href = '?page=accounting';
+                }
+            }
+
+            getGasUrl() {
+                const candidate = localStorage.getItem(this.gasKey) ||
+                    (window.__PRELOADED_CONFIG__ && window.__PRELOADED_CONFIG__.gasUrl) ||
+                    this.defaultExecUrl;
+                return /\/dev(\?.*)?$/i.test(candidate) ? this.defaultExecUrl : candidate;
+            }
+
+            // -----------------------------------------------------------------
+            // INDEXEDDB PERSISTENT QUEUE (Ensures uploads finish even if user navigates fast)
+            // -----------------------------------------------------------------
+            openQueueDB() {
+                return new Promise((resolve, reject) => {
+                    if (!window.indexedDB) { resolve(null); return; }
+                    const req = indexedDB.open(this.dbName, 1);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains(this.storeName)) {
+                            db.createObjectStore(this.storeName, { keyPath: 'id' });
+                        }
+                    };
+                    req.onsuccess = (e) => resolve(e.target.result);
+                    req.onerror = () => resolve(null);
+                });
+            }
+
+            async saveItemToDB(item) {
+                try {
+                    const db = await this.openQueueDB();
+                    if (!db) return;
+                    const tx = db.transaction(this.storeName, 'readwrite');
+                    tx.objectStore(this.storeName).put(item);
+                } catch (e) {}
+            }
+
+            async deleteItemFromDB(id) {
+                try {
+                    const db = await this.openQueueDB();
+                    if (!db) return;
+                    const tx = db.transaction(this.storeName, 'readwrite');
+                    tx.objectStore(this.storeName).delete(id);
+                } catch (e) {}
+            }
+
+            async restoreQueueFromIndexedDB() {
+                try {
+                    const db = await this.openQueueDB();
+                    if (!db) return;
+                    const items = await new Promise((resolve) => {
+                        const tx = db.transaction(this.storeName, 'readonly');
+                        const req = tx.objectStore(this.storeName).getAll();
+                        req.onsuccess = () => resolve(req.result || []);
+                        req.onerror = () => resolve([]);
+                    });
+                    if (Array.isArray(items) && items.length > 0) {
+                        items.sort((a, b) => (a.seq || 0) - (b.seq || 0));
+                        items.forEach(it => {
+                            if (it.status === 'uploading') it.status = 'waiting';
+                            if ((it.seq || 0) > this.seqCounter) this.seqCounter = it.seq;
+                        });
+                        this.filesQueue = items;
+                        this.renderQueue();
+                        // Automatically resume any unfinished uploads in background!
+                        if (this.filesQueue.some(f => f.status === 'waiting' || f.status === 'error')) {
+                            this.startBackgroundUploadWorker();
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // -----------------------------------------------------------------
+            // FAST FILE INGESTION & COMPRESSION (< 0.05s per file)
+            // -----------------------------------------------------------------
+            async handleFilesPicked(fileList) {
+                if (!fileList || fileList.length === 0) return;
+                const files = Array.from(fileList).filter(f => f && (!f.type || f.type.startsWith('image/')));
+                if (files.length === 0) return;
+
+                const todayStr = new Date().toISOString().split('T')[0];
+                const newItems = [];
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    this.seqCounter++;
+                    const id = 'inv_' + Date.now() + '_' + this.seqCounter + '_' + Math.random().toString(36).substring(2, 6);
+                    const fileName = file.name || `ใบเสร็จ_${this.seqCounter}.jpg`;
+                    const item = {
+                        id: id,
+                        seq: this.seqCounter,
+                        fileName: fileName,
+                        status: 'waiting',
+                        docType: 'tax_invoice',
+                        docDate: todayStr,
+                        recordedAt: new Date().toISOString(),
+                        rawFile: file,
+                        imageData: null
+                    };
+                    this.filesQueue.push(item);
+                    newItems.push(item);
+                }
+
+                // Render sequence & filename immediately (< 0.01s) so user sees them right away!
+                this.renderQueue();
+                this.showToast(`เพิ่ม ${files.length} ไฟล์เข้าคิวแล้ว กำลังอัปโหลดหลังบ้าน...`);
+
+                // Compress with high-clarity document settings & persist to IndexedDB in background
+                for (const item of newItems) {
+                    try {
+                        const b64 = await this.compressImageFast(item.rawFile, 2400, 0.91);
+                        delete item.rawFile;
+                        item.imageData = b64;
+                        this.saveToLocalPosHolding(item);
+                        await this.saveItemToDB(item);
+                    } catch (e) {
+                        delete item.rawFile;
+                    }
+                }
+
+                // Auto-start background upload immediately so fast-handed users don't even have to wait!
+                this.startBackgroundUploadWorker();
+            }
+
+            compressImageFast(file, maxDim = 2400, quality = 0.91) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            let w = img.width;
+                            let h = img.height;
+                            if (w > maxDim || h > maxDim) {
+                                if (w > h) {
+                                    h = Math.round((h * maxDim) / w);
+                                    w = maxDim;
+                                } else {
+                                    w = Math.round((w * maxDim) / h);
+                                    h = maxDim;
+                                }
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.imageSmoothingEnabled = true;
+                            ctx.imageSmoothingQuality = 'high';
+                            try {
+                                ctx.filter = 'contrast(1.14) brightness(1.02)';
+                            } catch (fe) {}
+                            ctx.drawImage(img, 0, 0, w, h);
+                            resolve(canvas.toDataURL('image/jpeg', quality));
+                        };
+                        img.onerror = reject;
+                        img.src = e.target.result;
+                    };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            }
+
+            saveToLocalPosHolding(item) {
+                try {
+                    const raw = localStorage.getItem(this.storeKey);
+                    let store = raw ? JSON.parse(raw) : {};
+                    if (!Array.isArray(store.holdingInvoices)) store.holdingInvoices = [];
+                    const holdObj = {
+                        id: item.id,
+                        docType: 'tax_invoice',
+                        docDate: item.docDate,
+                        docNumber: '',
+                        companyName: '',
+                        totalAmount: 0,
+                        paymentMethod: 'transfer',
+                        fileName: item.fileName,
+                        imageData: item.imageData,
+                        hasImage: true,
+                        holdingStatus: 'pending_scan',
+                        isVerified: false,
+                        googleSynced: false,
+                        recordedAt: item.recordedAt
+                    };
+                    const idx = store.holdingInvoices.findIndex(x => x.id === item.id);
+                    if (idx >= 0) store.holdingInvoices[idx] = holdObj;
+                    else store.holdingInvoices.unshift(holdObj);
+                    try {
+                        localStorage.setItem(this.storeKey, JSON.stringify(store));
+                    } catch (quotaErr) {
+                        // If localStorage is full, strip base64 from older items (IndexedDB still holds full queue)
+                        store.holdingInvoices = store.holdingInvoices.map((h, i) => i < 5 ? h : { ...h, imageData: null });
+                        try { localStorage.setItem(this.storeKey, JSON.stringify(store)); } catch (e2) {}
+                    }
+                } catch (e) {}
+            }
+
+            // -----------------------------------------------------------------
+            // BACKGROUND UPLOAD WORKER (3 Parallel Streams + Auto-Resume)
+            // -----------------------------------------------------------------
+            async startBackgroundUploadWorker(isManualClick = false) {
+                // Reset any failed items to waiting when user clicks Upload manually
+                if (isManualClick) {
+                    this.filesQueue.forEach(f => {
+                        if (f.status === 'error') f.status = 'waiting';
+                    });
+                    this.renderQueue();
+                }
+
+                if (this.isUploading) {
+                    if (isManualClick) {
+                        this.showToast('🚀 ระบบกำลังเร่งอัปโหลดอยู่เบื้องหลัง...');
+                    }
+                    return;
+                }
+
+                const pending = this.filesQueue.filter(f => (f.status === 'waiting' || f.status === 'error') && f.imageData);
+                if (pending.length === 0) {
+                    if (isManualClick) {
+                        if (this.filesQueue.length === 0) {
+                            this.showToast('กรุณาเลือกรูปใบเสร็จก่อนกด Upload');
+                        } else {
+                            this.showToast('✅ อัปโหลดไฟล์ทั้งหมดเข้าตารางพักข้อมูลครบแล้ว!');
+                        }
+                    }
+                    return;
+                }
+
+                this.isUploading = true;
+                this.renderQueue();
+
+                const CONCURRENCY = 3; // Upload 3 files concurrently for maximum speed
+                const workerLoop = async () => {
+                    while (true) {
+                        const nextItem = this.filesQueue.find(f => f.status === 'waiting' && f.imageData);
+                        if (!nextItem) break;
+                        nextItem.status = 'uploading';
+                        this.renderQueue();
+
+                        const ok = await this.uploadSingleFileToCloudHolding(nextItem);
+                        if (ok) {
+                            nextItem.status = 'done';
+                            nextItem.imageData = null; // Free memory once safely on Cloud
+                            await this.saveItemToDB(nextItem);
+                        } else {
+                            nextItem.status = 'error';
+                            await this.saveItemToDB(nextItem);
+                        }
+                        this.renderQueue();
+                    }
+                };
+
+                try {
+                    const workers = [];
+                    for (let w = 0; w < CONCURRENCY; w++) {
+                        workers.push(workerLoop());
+                    }
+                    await Promise.all(workers);
+                } finally {
+                    this.isUploading = false;
+                    this.renderQueue();
+                    // Check if new files were added while workers were finishing
+                    if (this.filesQueue.some(f => f.status === 'waiting' && f.imageData)) {
+                        this.startBackgroundUploadWorker(false);
+                    } else if (this.filesQueue.length > 0 && this.filesQueue.every(f => f.status === 'done')) {
+                        this.showToast('✅ อัปโหลดเข้าตารางพักข้อมูลเสร็จสมบูรณ์ทั้งหมด!');
+                    }
+                }
+            }
+
+            async uploadSingleFileToCloudHolding(item) {
+                const payload = {
+                    id: item.id,
+                    docType: 'tax_invoice',
+                    docDate: item.docDate,
+                    docNumber: '',
+                    companyName: '',
+                    totalAmount: 0,
+                    paymentMethod: 'transfer',
+                    fileName: item.fileName,
+                    imageData: item.imageData,
+                    hasImage: true,
+                    holdingStatus: 'pending_scan',
+                    isVerified: false,
+                    googleSynced: false,
+                    notes: 'อัปโหลดด่วนจากมือถือเข้าตารางพักข้อมูล',
+                    recordedAt: item.recordedAt
+                };
+
+                // 1. If running inside Google Apps Script Web App iframe
+                if (typeof google !== 'undefined' && google.script && typeof google.script.run !== 'undefined') {
+                    try {
+                        const res = await new Promise((resolve, reject) => {
+                            google.script.run
+                                .withSuccessHandler(r => resolve(r))
+                                .withFailureHandler(e => reject(e))
+                                .saveHoldingInvoiceFromClient(payload);
+                        });
+                        if (res && res.status === 'success') return true;
+                    } catch (e) {}
+                }
+
+                // 2. Direct HTTP POST to GAS Web App URL (with 35s AbortController timeout & visible error reason)
+                const gasUrl = this.getGasUrl();
+                if (gasUrl && !gasUrl.includes('googleusercontent.com')) {
+                    const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                    const timerId = controller ? setTimeout(() => controller.abort(), 35000) : null;
+                    try {
+                        const bodyStr = JSON.stringify({
+                            action: 'SAVE_HOLDING_INVOICE',
+                            invoice: payload
+                        });
+                        // Use keepalive when payload < 60KB so browser completes it even if user navigates away
+                        const useKeepAlive = bodyStr.length < 60000;
+                        const fetchOpts = {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: bodyStr,
+                            keepalive: useKeepAlive
+                        };
+                        if (controller) fetchOpts.signal = controller.signal;
+                        const res = await fetch(gasUrl, fetchOpts);
+                        if (timerId) clearTimeout(timerId);
+                        if (!res.ok) {
+                            this._lastUploadError = `HTTP ${res.status} จาก Google Apps Script`;
+                            return false;
+                        }
+                        const data = await res.json().catch(() => ({}));
+                        if (data && data.status === 'success') {
+                            this._lastUploadError = '';
+                            return true;
+                        }
+                        this._lastUploadError = (data && data.message) ? data.message : 'เซิร์ฟเวอร์ไม่ตอบกลับสถานะสำเร็จ';
+                    } catch (e) {
+                        if (timerId) clearTimeout(timerId);
+                        this._lastUploadError = (e && e.name === 'AbortError')
+                            ? 'หมดเวลาเชื่อมต่อ (เกิน 35 วินาที — เน็ตช้าหรือไฟล์ใหญ่)'
+                            : (`เชื่อมต่อไม่ได้: ${(e && e.message) ? e.message : 'Network error'}`);
+                        if (typeof this.showToast === 'function') {
+                            this.showToast(`⚠️ อัปโหลดไม่สำเร็จ: ${this._lastUploadError}`, 'error');
+                        }
+                    }
+                } else {
+                    this._lastUploadError = 'ยังไม่ได้ตั้งค่าลิงก์ Google Apps Script (GAS URL)';
+                }
+                return false;
+            }
+
+            // -----------------------------------------------------------------
+            // MINIMAL TABLE RENDERING (Sequence # + File Name + Status ONLY)
+            // -----------------------------------------------------------------
+            renderQueue() {
+                const tbody = document.getElementById('file-queue-tbody');
+                const emptyEl = document.getElementById('empty-state');
+                const wrapEl = document.getElementById('table-wrapper');
+                const badgeTotal = document.getElementById('badge-total-files');
+                const statusText = document.getElementById('bg-status-text');
+                const progCount = document.getElementById('bg-progress-count');
+                const progFill = document.getElementById('bg-progress-fill');
+                const lblUploadBtn = document.getElementById('lbl-upload-btn');
+
+                const total = this.filesQueue.length;
+                const doneCount = this.filesQueue.filter(f => f.status === 'done').length;
+                const uploadingCount = this.filesQueue.filter(f => f.status === 'uploading').length;
+                const waitingCount = this.filesQueue.filter(f => f.status === 'waiting' || f.status === 'error').length;
+
+                if (badgeTotal) badgeTotal.textContent = `${total} ไฟล์`;
+                if (progCount) progCount.textContent = `${doneCount}/${total}`;
+                const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+                if (progFill) progFill.style.width = `${pct}%`;
+
+                if (statusText) {
+                    if (total === 0) {
+                        statusText.textContent = '⚡ ระบบอัปโหลดหลังบ้านพร้อมทำงาน (เลือกรูปแล้วไปหน้าอื่นได้ทันที)';
+                    } else if (uploadingCount > 0 || (this.isUploading && waitingCount > 0)) {
+                        statusText.textContent = `🚀 กำลังอัปโหลดหลังบ้าน (${doneCount}/${total}) — ไปหน้าอื่นได้เลย ระบบจัดการต่อจนเสร็จ`;
+                    } else if (doneCount === total && total > 0) {
+                        statusText.textContent = `✅ อัปโหลดเข้าตารางพักข้อมูลครบทั้ง ${total} ไฟล์เรียบร้อยแล้ว!`;
+                    } else {
+                        statusText.textContent = `⏳ รออัปโหลด ${waitingCount} ไฟล์ — กดปุ่ม Upload ด้านบนได้เลย`;
+                    }
+                }
+
+                if (lblUploadBtn) {
+                    if (uploadingCount > 0) {
+                        lblUploadBtn.textContent = `🚀 กำลังอัปโหลดหลังบ้าน (${doneCount}/${total})...`;
+                    } else if (waitingCount > 0) {
+                        lblUploadBtn.textContent = `☁️ Upload ส่งเข้าตารางพักข้อมูล (${waitingCount} ไฟล์)`;
+                    } else {
+                        lblUploadBtn.textContent = `☁️ Upload ส่งเข้าตารางพักข้อมูล`;
+                    }
+                }
+
+                if (!tbody) return;
+                if (total === 0) {
+                    tbody.innerHTML = '';
+                    emptyEl?.classList.remove('hidden');
+                    wrapEl?.classList.add('hidden');
+                    return;
+                }
+
+                emptyEl?.classList.add('hidden');
+                wrapEl?.classList.remove('hidden');
+
+                tbody.innerHTML = this.filesQueue.map((item, idx) => {
+                    let badgeHtml = '';
+                    if (item.status === 'done') {
+                        badgeHtml = `<span class="status-badge done">✅ เสร็จสิ้น</span>`;
+                    } else if (item.status === 'uploading') {
+                        badgeHtml = `<span class="status-badge uploading">🚀 กำลังส่ง...</span>`;
+                    } else if (item.status === 'error') {
+                        badgeHtml = `<span class="status-badge error">⚠️ รอส่งซ้ำ</span>`;
+                    } else {
+                        badgeHtml = `<span class="status-badge waiting">⏳ รอส่ง</span>`;
+                    }
+
+                    const safeName = String(item.fileName || `ใบเสร็จ_${idx + 1}.jpg`)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;');
+
+                    return `
+                        <tr data-id="${item.id}">
+                            <td style="text-align: center; font-weight: 700; color: #4f46e5;">#${idx + 1}</td>
+                            <td>
+                                <span class="file-name-text" title="${safeName}">${safeName}</span>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                ${badgeHtml}
+                                <button type="button" class="btn-del-row" data-id="${item.id}" title="นำออกจากรายการ">✕</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            async removeFileItem(id) {
+                this.filesQueue = this.filesQueue.filter(f => f.id !== id);
+                await this.deleteItemFromDB(id);
+                this.renderQueue();
+            }
+
+            async clearDoneItems() {
+                const doneItems = this.filesQueue.filter(f => f.status === 'done');
+                for (const it of doneItems) {
+                    await this.deleteItemFromDB(it.id);
+                }
+                this.filesQueue = this.filesQueue.filter(f => f.status !== 'done');
+                if (this.filesQueue.length === 0) this.seqCounter = 0;
+                this.renderQueue();
+                this.showToast('ล้างรายการที่ส่งเสร็จแล้วเรียบร้อย');
+            }
+
+            bindEvents() {
+                const inputMulti = document.getElementById('input-multi-files');
+                const inputCam = document.getElementById('input-camera-snap');
+
+                document.getElementById('btn-pick-files')?.addEventListener('click', () => inputMulti?.click());
+                document.getElementById('btn-snap-camera')?.addEventListener('click', () => inputCam?.click());
+
+                inputMulti?.addEventListener('change', (e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                        this.handleFilesPicked(e.target.files);
+                        e.target.value = '';
+                    }
+                });
+
+                inputCam?.addEventListener('change', (e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                        this.handleFilesPicked(e.target.files);
+                        e.target.value = '';
+                    }
+                });
+
+                document.getElementById('btn-trigger-upload')?.addEventListener('click', () => {
+                    this.startBackgroundUploadWorker(true);
+                });
+
+                document.getElementById('btn-clear-done')?.addEventListener('click', () => {
+                    this.clearDoneItems();
+                });
+
+                document.getElementById('file-queue-tbody')?.addEventListener('click', (e) => {
+                    const delBtn = e.target.closest('.btn-del-row');
+                    if (delBtn && delBtn.dataset.id) {
+                        this.removeFileItem(delBtn.dataset.id);
+                    }
+                });
+
+                // Auto-resume background uploads whenever tab becomes visible or online again
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') {
+                        this.startBackgroundUploadWorker(false);
+                    }
+                });
+                window.addEventListener('online', () => {
+                    this.startBackgroundUploadWorker(false);
+                });
+
+                if (window.lucide) window.lucide.createIcons();
+            }
+
+            showToast(msg) {
+                const old = document.querySelector('.toast');
+                if (old) old.remove();
+                const t = document.createElement('div');
+                t.className = 'toast';
+                t.textContent = msg;
+                document.body.appendChild(t);
+                setTimeout(() => t.remove(), 2200);
+            }
+        }
+
+        window.fastMobileUploader = new FastMobileReceiptUploader();
+    </script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+/* ==========================================================================
+   SMART POS - THERMAL RECEIPT STYLING (80mm Thermal Printer)
+   ========================================================================== */
+
+.thermal-receipt {
+    width: 320px; /* 80mm standard preview width */
+    margin: 0 auto;
+    background: #ffffff;
+    color: #000000;
+    padding: 20px 15px;
+    font-family: 'Prompt', 'Courier New', Courier, monospace;
+    font-size: 13px;
+    line-height: 1.4;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+}
+
+.thermal-receipt.paper-58mm {
+    width: 240px;
+    padding: 14px 10px;
+    font-size: 11px;
+}
+
+.thermal-receipt.paper-58mm .receipt-header h2 {
+    font-size: 15px;
+}
+
+.thermal-receipt.paper-58mm .receipt-items-table td,
+.thermal-receipt.paper-58mm .receipt-items-table th {
+    font-size: 11px;
+}
+
+.receipt-header {
+    text-align: center;
+    margin-bottom: 12px;
+}
+
+.receipt-header h2 {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+
+.receipt-header p {
+    font-size: 11px;
+    color: #444444;
+}
+
+.receipt-divider {
+    border-top: 1px dashed #000000;
+    margin: 8px 0;
+}
+
+.receipt-meta {
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+
+.receipt-meta-row {
+    display: flex;
+    justify-content: space-between;
+}
+
+.receipt-items-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 8px;
+}
+
+.receipt-items-table th {
+    text-align: left;
+    font-weight: 700;
+    font-size: 11px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #000;
+}
+
+.receipt-items-table td {
+    padding: 4px 0;
+    vertical-align: top;
+    font-size: 12px;
+}
+
+.receipt-summary {
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.receipt-summary-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+}
+
+.receipt-summary-row.bold {
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.receipt-member-box {
+    margin-top: 6px;
+    font-size: 11px;
+}
+
+.receipt-member-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 1.5px 0;
+}
+
+.receipt-footer {
+    text-align: center;
+    margin-top: 15px;
+    font-size: 11px;
+}
+
+.receipt-logo-container {
+    text-align: center;
+    margin-bottom: 8px;
+}
+
+.receipt-logo-top {
+    max-height: 120px;
+    object-fit: contain;
+    display: inline-block;
+}
+
+.receipt-footer-img-container {
+    text-align: center;
+    margin-top: 10px;
+}
+
+.receipt-footer-img {
+    max-height: 120px;
+    object-fit: contain;
+    display: inline-block;
+}
+
+/* ==========================================================================
+   STICKER 2*3 CM (20mm x 30mm / 30mm x 20mm) THERMAL CUP LABEL STYLING
+   ========================================================================== */
+.sticker-preview-wrapper {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: #e2e8f0;
+    border-radius: 12px;
+    margin-bottom: 15px;
+}
+
+.sticker-2x3 {
+    width: 240px; /* 30mm scaled up for screen preview */
+    height: 160px; /* 20mm scaled up (ratio 3:2) */
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 10px;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+    font-family: 'Prompt', -apple-system, sans-serif;
+    color: #000;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    position: relative;
+    user-select: none;
+}
+
+.sticker-2x3.portrait {
+    width: 160px;
+    height: 240px;
+}
+
+.sticker-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 700;
+    border-bottom: 1px solid #000;
+    padding-bottom: 2px;
+    margin-bottom: 2px;
+}
+
+.sticker-shop-name {
+    max-width: 140px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sticker-queue-badge {
+    background: #000;
+    color: #fff;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.sticker-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+}
+
+.sticker-item-name {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 2px;
+    word-break: break-word;
+}
+
+.sticker-item-options {
+    font-size: 10px;
+    color: #111;
+    font-style: italic;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.sticker-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-size: 9px;
+    border-top: 1px dashed #666;
+    padding-top: 2px;
+    margin-top: 2px;
+}
+
+.sticker-price {
+    font-weight: 700;
+    font-size: 11px;
+}
+
+/* PRINT CONTAINER FOR STICKERS */
+#printable-sticker-area {
+    display: none;
+}
+
+/* PRINT MEDIA QUERY FOR DIRECT PRINTING */
+@media print {
+    body * {
+        visibility: hidden !important;
+    }
+
+    /* Normal Receipt Printing */
+    body:not(.printing-stickers) #printable-receipt-slip,
+    body:not(.printing-stickers) #printable-receipt-slip * {
+        visibility: visible !important;
+    }
+    body:not(.printing-stickers) #printable-receipt-slip {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+    }
+    body:not(.printing-stickers) #printable-receipt-slip.paper-58mm {
+        max-width: 58mm;
+    }
+
+    /* Sticker 2x3 cm Printing */
+    body.printing-stickers #printable-sticker-area,
+    body.printing-stickers #printable-sticker-area * {
+        visibility: visible !important;
+    }
+    body.printing-stickers #printable-sticker-area {
+        display: block !important;
+        position: absolute;
+        left: 0;
+        top: 0;
+        margin: 0;
+        padding: 0;
+        width: 100%;
+    }
+
+    body.printing-stickers .sticker-print-page {
+        width: 30mm;
+        height: 20mm;
+        padding: 1.5mm;
+        box-sizing: border-box;
+        page-break-after: always;
+        break-after: page;
+        overflow: hidden;
+        font-family: 'Prompt', 'Arial', sans-serif;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    body.printing-stickers .sticker-print-page.portrait {
+        width: 20mm;
+        height: 30mm;
+    }
+
+    body.printing-stickers .sticker-print-page:last-child {
+        page-break-after: avoid;
+        break-after: avoid;
+    }
+
+    @page {
+        margin: 0;
+        size: auto;
+    }
+}

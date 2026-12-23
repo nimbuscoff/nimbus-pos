@@ -1,0 +1,20 @@
+{
+  "name": "Nimbus Coffee and Chill POS",
+  "short_name": "Nimbus POS",
+  "description": "ระบบ POS หน้าร้าน บัญชี และ HR สำหรับ Nimbus Coffee and Chill รองรับใช้งาน Online และ Offline",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6ff",
+  "theme_color": "#3b5bdb",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "./icon-nimbus.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
