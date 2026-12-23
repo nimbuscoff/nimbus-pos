@@ -29,26 +29,10 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/style.css?v=20261220_resp1">
-    <link rel="stylesheet" href="css/receipt.css?v=20261122_v10">
+    <link rel="stylesheet" href="css/style.css?v=20261223-2">
+    <link rel="stylesheet" href="css/receipt.css?v=20261223-2">
 </head>
 <body class="theme-light">
-    <!-- TOP FLOATING EDIT BAR (In Edit Mode) -->
-    <div id="edit-mode-bar" class="edit-floating-bar hidden">
-        <div class="edit-bar-title">
-            <i data-lucide="palette"></i>
-            <span>โหมดปรับแต่ง UI อิสระ (Edit Mode) - เลือกชิ้นส่วนเพื่อแก้ไข</span>
-        </div>
-        <div class="edit-bar-actions">
-            <button id="btn-edit-cancel" class="btn btn-secondary btn-sm" data-uneditable="true">
-                <i data-lucide="x"></i> ยกเลิก
-            </button>
-            <button id="btn-edit-save" class="btn btn-success btn-sm" data-uneditable="true">
-                <i data-lucide="save"></i> บันทึกการเปลี่ยนแปลง
-            </button>
-        </div>
-    </div>
-
     <div id="app" class="app-container">
         <!-- Top Navbar -->
         <header class="navbar">
@@ -59,7 +43,7 @@
                 <div class="brand-info">
                     <h1 id="nav-shop-name">Smart POS</h1>
                     <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-                        <span class="badge badge-success" id="shift-status"><i data-lucide="circle-dot"></i> เปิดกะขาย</span>
+                        <span class="badge badge-success" id="shift-status" style="cursor: pointer;" title="คลิกเพื่อเปิดกะใหม่ / ปิดยอดรายวัน"><i data-lucide="circle-dot"></i> เปิดกะขาย</span>
                         <span class="badge" id="pwa-network-status" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:0.72rem;" title="สถานะเชื่อมต่ออินเทอร์เน็ต (รองรับขาย Offline)">🟢 ออนไลน์</span>
                     </div>
                 </div>
@@ -108,19 +92,9 @@
                         <button class="dropdown-item nav-target-btn" data-target="view-cashier">
                             <span>🛒 หน้าขาย (POS)</span>
                         </button>
-                        <button class="dropdown-item nav-target-btn" data-target="view-invoices">
-                            <span>📑 ใบเสร็จ/ใบกำกับภาษี (AI Scan)</span>
-                        </button>
-                        <button class="dropdown-item nav-target-btn" data-target="view-accounting">
-                            <span>📖 สมุดรายการบัญชี (Master Ledger)</span>
-                        </button>
                         <button class="dropdown-item nav-target-btn" data-target="view-settings">
                             <span>⚙️ ตั้งค่าร้านค้า และ ระบบ</span>
                         </button>
-                        <a href="studio.html" class="dropdown-item" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 0.5rem;" title="เปิดระบบปรับแต่ง POS Studio Live Preview">
-                            <i data-lucide="palette" style="width: 16px; height: 16px; color: var(--primary);"></i>
-                            <span>🎨 POS Studio (Live Customizer)</span>
-                        </a>
                         <div class="dropdown-divider" style="margin: 0.35rem 0; border-top: 1px solid var(--border-color); opacity: 0.7;"></div>
                         <button type="button" id="btn-toggle-fullscreen" class="dropdown-item" title="เปิด/ปิดโหมดเต็มหน้าจอ (Fullscreen)">
                             <i data-lucide="maximize-2" style="width: 16px; height: 16px;"></i>
@@ -140,30 +114,52 @@
                     <div class="catalogue-section">
                         <!-- Subpanel A: Product Catalogue Panel (Default) -->
                         <div id="panel-product-catalogue" class="catalogue-subpanel">
-                            <!-- Search & Filter Controls -->
-                            <div class="catalogue-header">
+                            <!-- Top Page / Category Bar with Magnifying Glass Search Toggle at Far Left -->
+                            <div class="categories-bar-wrap">
+                                <button type="button" id="btn-toggle-cashier-search" class="cashier-search-icon-btn" title="ค้นหาเมนูสินค้า (พิมพ์ชื่อ หรือ รหัส SKU)">
+                                    <i data-lucide="search"></i>
+                                </button>
+                                <div class="categories-bar" id="categories-container">
+                                    <!-- Injected by JS: หน้าเปล่า 1 (ตั้งชื่อได้) | + | ทั้งหมด -->
+                                </div>
+                            </div>
+
+                            <!-- Collapsible Inline Search Bar (Shown when clicking 🔍) -->
+                            <div id="cashier-inline-search-bar" class="cashier-inline-search-bar hidden">
                                 <div class="search-box">
                                     <i data-lucide="search"></i>
-                                    <input type="text" id="product-search">
-                                    <button id="clear-search-btn" class="clear-btn hidden"><i data-lucide="x"></i></button>
+                                    <input type="text" id="product-search" autocomplete="off">
+                                    <button type="button" id="clear-search-btn" class="clear-btn hidden" title="ล้างคำค้นหา"><i data-lucide="x"></i></button>
                                 </div>
-                                <div class="order-type-toggle">
-                                    <button class="btn-toggle active" data-ordertype="dine-in">
-                                        <i data-lucide="coffee"></i> ทานที่ร้าน
-                                    </button>
-                                    <button class="btn-toggle" data-ordertype="takeaway">
-                                        <i data-lucide="shopping-bag"></i> กลับบ้าน
-                                    </button>
-                                </div>
+                                <button type="button" id="btn-close-cashier-search" class="btn btn-secondary btn-sm" style="white-space: nowrap;">ปิดค้นหา</button>
                             </div>
 
-                            <!-- Categories Horizontal Scroll -->
-                            <div class="categories-bar" id="categories-container">
-                                <!-- Injected by JS -->
+                            <!-- Optional Category Filter Bar (Shown ONLY when viewing "ทั้งหมด") -->
+                            <div id="all-products-cat-filter-bar" class="all-products-cat-filter-bar hidden">
+                                <label for="all-products-cat-select" class="text-xs font-semibold text-muted" style="white-space: nowrap; margin: 0;">กรองหมวดหมู่:</label>
+                                <select id="all-products-cat-select" class="form-control form-control-sm" style="max-width: 240px; height: 34px; padding: 2px 10px; font-size: 0.84rem;"></select>
+                                <span id="all-products-count-badge" class="badge badge-secondary" style="font-size: 0.75rem; white-space: nowrap;">0 รายการ</span>
                             </div>
 
-                            <!-- Product Grid -->
-                            <div class="product-grid" id="product-grid">
+                            <!-- Category Folder Drill-Down Back Bar (Shown when tapping a Category Slot inside a Custom Page) -->
+                            <div id="custom-page-cat-drill-bar" class="custom-page-cat-drill-bar hidden">
+                                <button type="button" id="btn-back-from-cat-drill" class="btn btn-secondary btn-xs" style="white-space: nowrap; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                                    <i data-lucide="arrow-left" style="width: 14px; height: 14px;"></i> <span id="lbl-back-from-cat-drill">กลับหน้าเมนู</span>
+                                </button>
+                                <span id="lbl-active-cat-drill-title" style="font-weight: 800; font-size: 0.9rem; color: #1e293b;">📁 หมวดหมู่</span>
+                                <span id="badge-active-cat-drill-count" class="badge badge-primary" style="font-size: 0.74rem; white-space: nowrap;">0 เมนู</span>
+                            </div>
+
+                            <!-- Custom Page Edit Mode Banner (Shown ONLY after long-press on Custom Page) -->
+                            <div id="custom-page-edit-banner" class="custom-page-edit-banner hidden">
+                                <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.84rem;">
+                                    <i data-lucide="grid" style="width: 15px; height: 15px;"></i>
+                                    โหมดจัดวางเมนู (8×4 = 32 ช่อง) — คลิกช่องเพื่อเพิ่ม/เปลี่ยน หรือกดค้างลากเพื่อย้ายตำแหน่ง
+                                </span>
+                            </div>
+
+                            <!-- Product Grid (8x4 = 32 Slots on Custom Pages, Auto-Fill Grid on All/Search) -->
+                            <div class="product-grid custom-page-8x4" id="product-grid">
                                 <!-- Injected by JS -->
                             </div>
                         </div>
@@ -250,6 +246,18 @@
                             </div>
                         </div>
 
+                        <!-- Order Type Toggle (Moved directly under รายการสั่งซื้อ) -->
+                        <div class="cart-order-type-bar">
+                            <div class="order-type-toggle cart-order-type-toggle">
+                                <button type="button" class="btn-toggle active" data-ordertype="dine-in">
+                                    <i data-lucide="coffee"></i> ทานที่ร้าน
+                                </button>
+                                <button type="button" class="btn-toggle" data-ordertype="takeaway">
+                                    <i data-lucide="shopping-bag"></i> กลับบ้าน
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Cart Active Member Banner -->
                         <div id="cart-member-badge" class="cart-member-banner hidden">
                             <!-- Injected dynamically by JS -->
@@ -273,6 +281,7 @@
                                 </div>
                                 <span id="summary-discount" class="text-danger">-฿0.00</span>
                             </div>
+                            <div id="applied-discounts-chips" class="applied-discounts-chips hidden"></div>
                             <div class="summary-row" id="summary-vat-row">
                                 <div class="summary-label">
                                     <span>ภาษี VAT (<span id="vat-rate-label">7%</span>)</span>
@@ -291,13 +300,16 @@
                                 <span id="summary-grandtotal" class="total-amount">฿0.00</span>
                             </div>
 
-                            <!-- Cart Action Buttons -->
+                            <!-- Cart Action Buttons (In Custom Page Edit Mode, replaced by เสร็จสิ้น button) -->
                             <div class="cart-actions">
                                 <button id="btn-hold-order" class="btn btn-secondary btn-lg">
                                     <i data-lucide="pause-circle"></i> พักบิล
                                 </button>
                                 <button id="btn-checkout" class="btn btn-primary btn-lg btn-block" disabled>
                                     <i data-lucide="credit-card"></i> ชำระเงิน (Checkout)
+                                </button>
+                                <button type="button" id="btn-exit-custom-page-edit" class="btn btn-success btn-lg btn-block hidden" style="font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                                    <i data-lucide="check-circle-2"></i> เสร็จสิ้น
                                 </button>
                             </div>
                         </div>
@@ -436,6 +448,21 @@
 
                             <!-- PANEL 2: คลังสินค้า และ รายการเมนู (Inventory & Menu) -->
                             <div id="panel-inventory" class="settings-panel hidden">
+                                <!-- 3 Sub-Tabs inside Inventory & Menu -->
+                                <div class="inv-subtabs-bar mb-3">
+                                    <button type="button" class="inv-subtab-btn active" data-inv-subtab="inv-subtab-products">
+                                        <i data-lucide="package"></i> 1. คลังสินค้าและรายการเมนู
+                                    </button>
+                                    <button type="button" class="inv-subtab-btn" data-inv-subtab="inv-subtab-categories">
+                                        <i data-lucide="folder"></i> 2. หมวดหมู่สินค้า
+                                    </button>
+                                    <button type="button" class="inv-subtab-btn" data-inv-subtab="inv-subtab-discounts">
+                                        <i data-lucide="percent"></i> 3. ส่วนลด
+                                    </button>
+                                </div>
+
+                                <!-- SUBTAB 1: คลังสินค้าและรายการเมนู -->
+                                <div id="inv-subtab-products" class="inv-subtab-pane">
                                 <div class="card settings-card mb-3">
                                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
                                         <div>
@@ -505,6 +532,72 @@
                                         </table>
                                     </div>
                                 </div>
+                                </div><!-- /inv-subtab-products -->
+
+                                <!-- SUBTAB 2: หมวดหมู่สินค้า (ใส่สี / ใส่รูปภาพ) -->
+                                <div id="inv-subtab-categories" class="inv-subtab-pane hidden">
+                                    <div class="card settings-card mb-3">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                                            <div>
+                                                <h3 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;"><i data-lucide="folder"></i> หมวดหมู่สินค้า (Categories)</h3>
+                                                <p class="text-muted text-sm" style="margin: 0.25rem 0 0 0;">จัดการหมวดหมู่ ตั้งสีการ์ด และอัปโหลดรูปภาพประจำหมวดหมู่สำหรับแสดงบนหน้าขาย</p>
+                                            </div>
+                                            <button type="button" id="btn-add-category-item" class="btn btn-primary">
+                                                <i data-lucide="plus"></i> เพิ่มหมวดหมู่ใหม่
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="card card-table">
+                                        <div class="table-responsive">
+                                            <table class="data-table table-modern">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width: 90px;">รูป / สี</th>
+                                                        <th>ชื่อหมวดหมู่</th>
+                                                        <th style="width: 130px; text-align: center;">จำนวนสินค้า</th>
+                                                        <th style="width: 160px; text-align: right;">การจัดการ</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="inventory-categories-table">
+                                                    <!-- Injected by JS -->
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div><!-- /inv-subtab-categories -->
+
+                                <!-- SUBTAB 3: ส่วนลด (Discounts) -->
+                                <div id="inv-subtab-discounts" class="inv-subtab-pane hidden">
+                                    <div class="card settings-card mb-3">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                                            <div>
+                                                <h3 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;"><i data-lucide="percent"></i> ส่วนลด (Discounts)</h3>
+                                                <p class="text-muted text-sm" style="margin: 0.25rem 0 0 0;">สร้างรายการส่วนลดสำเร็จรูป (% หรือ ฿) เพื่อให้พนักงานเลือกกดลดราคาในหน้าขายได้ทันที</p>
+                                            </div>
+                                            <button type="button" id="btn-add-discount-preset" class="btn btn-primary">
+                                                <i data-lucide="plus"></i> เพิ่มส่วนลดใหม่
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="card card-table">
+                                        <div class="table-responsive">
+                                            <table class="data-table table-modern">
+                                                <thead>
+                                                    <tr>
+                                                        <th>ชื่อส่วนลด</th>
+                                                        <th style="width: 130px; text-align: center;">ประเภท</th>
+                                                        <th style="width: 140px; text-align: right;">มูลค่าส่วนลด</th>
+                                                        <th style="width: 130px; text-align: center;">สถานะ</th>
+                                                        <th style="width: 160px; text-align: right;">การจัดการ</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="inventory-discounts-table">
+                                                    <!-- Injected by JS -->
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div><!-- /inv-subtab-discounts -->
                             </div>
 
                             <!-- PANEL 2: ตัวเลือกสินค้า (Product Options) -->
@@ -3142,11 +3235,13 @@
                     <button class="modal-close" data-close="modal-discount" aria-label="ปิดหน้าต่าง"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body">
+                    <div id="discount-presets-quick-list" class="discount-presets-quick-list mb-3"></div>
                     <div class="discount-type-tabs">
                         <button class="disc-type-btn active" data-type="percent">% ส่วนลด</button>
                         <button class="disc-type-btn" data-type="fixed">฿ จำนวนเงิน</button>
                     </div>
                     <div class="form-group mt-3">
+                        <label for="discount-value-input" class="text-xs font-semibold text-muted" style="display:block; margin-bottom:4px;">หรือกรอกจำนวนส่วนลดเอง:</label>
                         <input type="number" id="discount-value-input" class="form-control form-control-lg text-center" min="0" inputmode="decimal">
                     </div>
                 </div>
@@ -3154,6 +3249,101 @@
                     <button class="btn btn-secondary" id="btn-remove-discount">ยกเลิกส่วนลด</button>
                     <button class="btn btn-primary" id="btn-apply-discount">นำไปใช้</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT CATEGORY (With Color & Image) -->
+    <div id="modal-category-editor" class="modal-backdrop hidden">
+        <div class="modal-dialog modal-md" style="max-width: 480px;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 id="modal-category-editor-title"><i data-lucide="folder"></i> เพิ่ม / แก้ไขหมวดหมู่สินค้า</h3>
+                    <button class="modal-close" data-close="modal-category-editor" aria-label="ปิดหน้าต่าง"><i data-lucide="x"></i></button>
+                </div>
+                <form id="form-category-save">
+                    <div class="modal-body">
+                        <input type="hidden" id="cat-edit-id">
+                        <div class="form-group mb-3">
+                            <label for="cat-edit-name"><strong>ชื่อหมวดหมู่ *</strong></label>
+                            <input type="text" id="cat-edit-name" class="form-control" required autocomplete="off">
+                        </div>
+                        <div class="form-group mb-3">
+                            <label style="display: block; margin-bottom: 6px;"><strong>สีประจำหมวดหมู่ (แสดงบนการ์ดหน้าขาย):</strong></label>
+                            <div class="cat-color-swatches" id="cat-color-swatches">
+                                <button type="button" class="cat-swatch-btn" data-color="" title="สีเริ่มต้น (ฟ้าอ่อน)" style="background: #eef4ff; border: 1.5px solid #93b4ff;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#3b5bdb" style="background: #3b5bdb;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#0ca678" style="background: #0ca678;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#f59f00" style="background: #f59f00;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#e8590c" style="background: #e8590c;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#e03131" style="background: #e03131;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#9c36b5" style="background: #9c36b5;"></button>
+                                <button type="button" class="cat-swatch-btn" data-color="#495057" style="background: #495057;"></button>
+                                <input type="color" id="cat-edit-color" value="#eef4ff" title="เลือกสีเอง" style="width: 34px; height: 34px; padding: 2px; border-radius: 8px; border: 1.5px solid #cbd5e1; cursor: pointer;">
+                                <button type="button" id="btn-cat-clear-color" class="btn btn-outline-secondary btn-xs" style="font-size: 0.74rem;">ล้างสี</button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label style="display: block; margin-bottom: 6px;"><strong>รูปภาพประจำหมวดหมู่ (ถ้ามี จะแสดงรูปด้านบนและชื่อด้านใต้):</strong></label>
+                            <div style="display: flex; align-items: center; gap: 12px;">
+                                <div id="cat-edit-image-preview" class="cat-img-preview-box">
+                                    <i data-lucide="image" style="width: 24px; height: 24px; opacity: 0.45;"></i>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 6px;">
+                                    <label class="btn btn-secondary btn-sm" style="cursor: pointer; margin: 0;">
+                                        <i data-lucide="upload"></i> อัปโหลดรูปภาพ
+                                        <input type="file" id="cat-edit-image-input" accept="image/*" style="display: none;">
+                                    </label>
+                                    <button type="button" id="btn-cat-remove-image" class="btn btn-outline-danger btn-xs hidden">ลบรูปภาพ</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close="modal-category-editor">ยกเลิก</button>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> บันทึกหมวดหมู่</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT DISCOUNT PRESET -->
+    <div id="modal-discount-preset-editor" class="modal-backdrop hidden">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3 id="modal-discount-preset-title"><i data-lucide="percent"></i> เพิ่ม / แก้ไขส่วนลด</h3>
+                    <button class="modal-close" data-close="modal-discount-preset-editor" aria-label="ปิดหน้าต่าง"><i data-lucide="x"></i></button>
+                </div>
+                <form id="form-discount-preset-save">
+                    <div class="modal-body">
+                        <input type="hidden" id="disc-preset-id">
+                        <div class="form-group mb-3">
+                            <label for="disc-preset-name"><strong>ชื่อส่วนลด *</strong></label>
+                            <input type="text" id="disc-preset-name" class="form-control" required autocomplete="off">
+                        </div>
+                        <div class="form-group mb-3">
+                            <label for="disc-preset-type"><strong>ประเภทส่วนลด</strong></label>
+                            <select id="disc-preset-type" class="form-control">
+                                <option value="percent">เปอร์เซ็นต์ (%)</option>
+                                <option value="fixed">จำนวนเงิน (฿ บาท)</option>
+                            </select>
+                        </div>
+                        <div class="form-group mb-3">
+                            <label for="disc-preset-value"><strong>มูลค่าส่วนลด *</strong></label>
+                            <input type="number" id="disc-preset-value" class="form-control" min="0" step="any" required inputmode="decimal">
+                        </div>
+                        <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600;">
+                            <input type="checkbox" id="disc-preset-active" checked>
+                            <span>เปิดใช้งานในหน้าขาย</span>
+                        </label>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-close="modal-discount-preset-editor">ยกเลิก</button>
+                        <button type="submit" class="btn btn-primary"><i data-lucide="save"></i> บันทึกส่วนลด</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -3701,17 +3891,17 @@
 
     <!-- MODAL: SEARCH & ATTACH MEMBER (Pop-up 2 Columns) -->
     <div id="modal-search-member" class="modal-backdrop hidden">
-        <div class="modal-dialog modal-lg">
+        <div class="modal-dialog modal-lg" style="max-width: 820px;">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h3><i data-lucide="user-plus"></i> ค้นหาและบันทึกสมาชิกเข้าบิล (Member Lookup)</h3>
+                    <h3><i data-lucide="user-search"></i> ค้นหาสมาชิก</h3>
                     <button class="modal-close" data-close="modal-search-member" aria-label="ปิดหน้าต่าง"><i data-lucide="x"></i></button>
                 </div>
                 <div class="modal-body p-3">
-                    <div class="member-lookup-grid">
-                        <!-- LEFT COLUMN: Search Text Input & Touch Numpad -->
-                        <div class="lookup-left-col">
-                            <div class="form-group mb-3">
+                    <div class="member-lookup-grid member-lookup-numpad-right">
+                        <!-- LEFT COLUMN: Search Input + Real-time Single-Line Search Results -->
+                        <div class="lookup-results-col">
+                            <div class="form-group mb-2">
                                 <label for="input-member-search-query"><strong>พิมพ์ชื่อ หรือ เบอร์โทรศัพท์:</strong></label>
                                 <div class="search-box member-search-box">
                                     <i data-lucide="search"></i>
@@ -3719,8 +3909,16 @@
                                     <button type="button" id="btn-clear-member-search" class="clear-btn hidden"><i data-lucide="x"></i></button>
                                 </div>
                             </div>
+                            <div class="lookup-results-header">
+                                <span class="text-muted text-sm" id="member-search-count-label">กรุณาพิมพ์หรือกดตัวเลขเพื่อค้นหาสมาชิก</span>
+                            </div>
+                            <div id="member-search-results-list" class="member-results-scroll">
+                                <!-- Injected by JS ONLY after user types or presses digits -->
+                            </div>
+                        </div>
 
-                            <!-- Touch Numpad for Phone Number Entry -->
+                        <!-- RIGHT COLUMN: Touch Numpad for Phone Number Entry -->
+                        <div class="lookup-numpad-col">
                             <div class="member-numpad-grid">
                                 <button type="button" class="btn-mem-numpad" data-num="1">1</button>
                                 <button type="button" class="btn-mem-numpad" data-num="2">2</button>
@@ -3736,16 +3934,6 @@
                                 <button type="button" class="btn-mem-numpad action-backspace" data-num="backspace">⌫</button>
                             </div>
                         </div>
-
-                        <!-- RIGHT COLUMN: Real-time Search Results Area -->
-                        <div class="lookup-right-col">
-                            <div class="lookup-results-header">
-                                <span class="text-muted text-sm" id="member-search-count-label">สมาชิกทั้งหมด (0 รายชื่อ)</span>
-                            </div>
-                            <div id="member-search-results-list" class="member-results-scroll">
-                                <!-- Injected by JS: Member cards / "+ สมัครสมาชิกใหม่" button -->
-                            </div>
-                        </div>
                     </div>
                 </div>
                 <div class="modal-footer justify-content-between">
@@ -3753,6 +3941,54 @@
                         <i data-lucide="user-plus"></i> + สมัครสมาชิกใหม่
                     </button>
                     <button type="button" class="btn btn-primary" data-close="modal-search-member">ปิด</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CUSTOM PAGE SLOT PRODUCT PICKER (8x4 = 32 SLOTS) -->
+    <div id="modal-custom-slot-picker" class="modal-backdrop hidden">
+        <div class="modal-dialog modal-lg" style="max-width: 720px;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h3 id="slot-picker-title" style="margin: 0; font-size: 1.05rem;"><i data-lucide="grid"></i> เลือกเมนูใส่ช่อง</h3>
+                        <small id="slot-picker-subtitle" class="text-muted">เลือกสินค้าที่ต้องการวางในช่องนี้ (จำกัดหน้าละ 8×4 = 32 ช่อง)</small>
+                    </div>
+                    <button class="modal-close" data-close="modal-custom-slot-picker" aria-label="ปิดหน้าต่าง"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body" style="padding: 1rem 1.25rem;">
+                    <!-- Tab Switcher: Product vs Category Folder vs Discount -->
+                    <div class="slot-picker-tabs" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 10px; margin-bottom: 12px;">
+                        <button type="button" id="btn-slot-tab-products" class="slot-picker-tab-btn active" data-tab="products">
+                            📦 รายการสินค้า
+                        </button>
+                        <button type="button" id="btn-slot-tab-categories" class="slot-picker-tab-btn" data-tab="categories">
+                            📁 หมวดหมู่
+                        </button>
+                        <button type="button" id="btn-slot-tab-discounts" class="slot-picker-tab-btn" data-tab="discounts">
+                            🏷️ ส่วนลด
+                        </button>
+                    </div>
+                    <div id="slot-picker-filters-row" style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px;">
+                        <div style="min-width: 0;">
+                            <label for="slot-picker-search" style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 4px;">ค้นหาชื่อเมนู หรือ รหัสสินค้า:</label>
+                            <input type="text" id="slot-picker-search" class="form-control form-control-sm" style="width: 100%;" autocomplete="off">
+                        </div>
+                        <div id="slot-picker-cat-filter-wrap" style="min-width: 0;">
+                            <label for="slot-picker-cat-filter" style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 4px;">หมวดหมู่:</label>
+                            <select id="slot-picker-cat-filter" class="form-control form-control-sm" style="width: 100%;"></select>
+                        </div>
+                    </div>
+                    <div id="slot-picker-grid" class="slot-picker-grid">
+                        <!-- Injected by JS -->
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <button type="button" id="btn-slot-picker-clear" class="btn btn-outline-danger btn-sm hidden">
+                        <i data-lucide="trash-2"></i> ล้างเมนูออกจากช่องนี้
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-close="modal-custom-slot-picker">ปิด</button>
                 </div>
             </div>
         </div>
@@ -6261,21 +6497,19 @@
     </script>
 
     <!-- App Main JS Modules -->
-    <script src="js/data.js?v=20261122_v10"></script>
-    <script src="js/nimbus-catalog-seed.js?v=20261220-16"></script>
-    <script src="js/store.js?v=20261220_csv1"></script>
-    <script src="js/promptpay.js?v=20261122_v12"></script>
-    <script src="js/icons.js?v=20261122_v12"></script>
-    <script src="js/editor.js?v=20261122_v12"></script>
-    <script src="js/google-sync.js?v=20261130_perf1"></script>
-    <script src="js/roster.js?v=20261219_rules1"></script></script>
-    <script src="js/staff.js?v=20261219_rules1"></script></script>
-    <script src="js/invoice-scanner.js?v=20261220_pp30"></script>
-    <script src="js/accounting-ledger.js?v=20261122_v12"></script>
-    <script src="js/studio-bridge.js?v=20261122_v12"></script>
-    <script src="js/app.js?v=20261220_csv1"></script>
+    <script src="js/data.js?v=20261223-2"></script>
+    <script src="js/nimbus-catalog-seed.js?v=20261223-2"></script>
+    <script src="js/store.js?v=20261223-2"></script>
+    <script src="js/promptpay.js?v=20261223-2"></script>
+    <script src="js/icons.js?v=20261223-2"></script>
+    <script src="js/google-sync.js?v=20261223-2"></script>
+    <script src="js/roster.js?v=20261223-2"></script>
+    <script src="js/staff.js?v=20261223-2"></script>
+    <script src="js/invoice-scanner.js?v=20261223-2"></script>
+    <script src="js/accounting-ledger.js?v=20261223-2"></script>
+    <script src="js/app.js?v=20261223-2"></script>
     <!-- Deferred Apps Script bundle (loaded after app init so startup stays fast) -->
-    <script src="js/code-gs-bundle.js?v=20261130_perf1" defer></script>
+    <script src="js/code-gs-bundle.js?v=20261223-2" defer></script>
 </body>
 </html>
 

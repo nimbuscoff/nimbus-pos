@@ -20,6 +20,7 @@ class POSStore {
         
         // Cart Modifiers
         this.discount = { type: "percent", value: 0 }; // type: 'percent' | 'fixed'
+        this.appliedDiscounts = []; // [{ uid, id, name, type: 'percent'|'fixed', value }] — max 1 percent, unlimited fixed!
         this.isVatEnabled = true;
 
         // Members & Loyalty State
@@ -36,6 +37,14 @@ class POSStore {
         };
         this.cartMember = null;
         this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
+        this.redeemedCartItemId = null;
+        this.customPages = [{ id: "page_1", name: "หน้าเปล่า 1", slots: Array(32).fill(null) }];
+        this.discountPresets = [
+            { id: "disc_1", name: "ส่วนลด 10%", type: "percent", value: 10, enabled: true },
+            { id: "disc_2", name: "ส่วนลด ฿20", type: "fixed", value: 20, enabled: true },
+            { id: "disc_3", name: "ส่วนลดพนักงาน 50%", type: "percent", value: 50, enabled: true }
+        ];
 
         // Staff & Roster & Payroll State
         this.staffList = [];
@@ -500,7 +509,18 @@ class POSStore {
                     this.shopInfo.promptPayName = "NIMBUS COFFEE";
                 }
                 this.categories = parsed.categories || INITIAL_PRESETS.cafe.categories;
+                if (Array.isArray(parsed.customPages) && parsed.customPages.length > 0) {
+                    this.customPages = parsed.customPages;
+                } else {
+                    try {
+                        const backupPages = JSON.parse(localStorage.getItem("NIMBUS_CUSTOM_PAGES_V1") || "null");
+                        if (Array.isArray(backupPages) && backupPages.length > 0) this.customPages = backupPages;
+                    } catch (e) {}
+                }
                 this.products = parsed.products || INITIAL_PRESETS.cafe.products;
+                if (Array.isArray(parsed.discountPresets)) {
+                    this.discountPresets = parsed.discountPresets;
+                }
                 this.productOptions = parsed.productOptions || INITIAL_PRESETS.cafe.productOptions || [];
                 this.orders = parsed.orders || [];
                 this.heldBills = parsed.heldBills || this.createDefaultHeldSlots();
@@ -633,6 +653,8 @@ class POSStore {
         const dataToSave = {
             shopInfo: this.shopInfo,
             categories: this.categories,
+            customPages: this.getCustomPages(),
+            discountPresets: this.getDiscountPresets(),
             products: this.products,
             productOptions: this.productOptions,
             orders: this.orders,
@@ -863,6 +885,7 @@ class POSStore {
         this.productOptions = preset.productOptions ? JSON.parse(JSON.stringify(preset.productOptions)) : [];
         this.cart = [];
         this.discount = { type: "percent", value: 0 };
+        this.appliedDiscounts = [];
         this.members = this.getDefaultMembers();
         this.staffList = this.getDefaultStaff();
         this.holidays = this.getDefaultHolidays(2026);
@@ -887,6 +910,8 @@ class POSStore {
         try {
             if (data.shopInfo) this.shopInfo = data.shopInfo;
             if (data.categories) this.categories = data.categories;
+            if (Array.isArray(data.customPages) && data.customPages.length > 0) this.customPages = data.customPages;
+            if (Array.isArray(data.discountPresets)) this.discountPresets = data.discountPresets;
             if (data.products) this.products = data.products;
             if (data.productOptions) this.productOptions = data.productOptions;
             if (data.orders) this.orders = data.orders;
@@ -1051,7 +1076,9 @@ class POSStore {
     clearCart() {
         this.cart = [];
         this.discount = { type: "percent", value: 0 };
+        this.appliedDiscounts = [];
         this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
         this.save();
     }
 
@@ -1175,16 +1202,44 @@ class POSStore {
         }, 0);
 
         let discountAmount = 0;
-        if (this.discount.type === "percent") {
-            discountAmount = (subtotal * Number(this.discount.value || 0)) / 100;
-        } else {
-            discountAmount = Number(this.discount.value || 0);
+        const appliedList = Array.isArray(this.appliedDiscounts) ? this.appliedDiscounts : [];
+        if (appliedList.length > 0) {
+            appliedList.forEach(d => {
+                if (!d) return;
+                if (d.type === "percent") {
+                    discountAmount += (subtotal * Number(d.value || 0)) / 100;
+                } else {
+                    discountAmount += Number(d.value || 0);
+                }
+            });
+        } else if (this.discount && Number(this.discount.value || 0) > 0) {
+            if (this.discount.type === "percent") {
+                discountAmount = (subtotal * Number(this.discount.value || 0)) / 100;
+            } else {
+                discountAmount = Number(this.discount.value || 0);
+            }
         }
 
-        // Loyalty points discount
-        if (this.isRedeemingPoints && this.cartMember) {
-            const redeemDiscount = Number(this.loyaltySettings.redeemDiscount || 0);
-            discountAmount += redeemDiscount;
+        // Loyalty points discount (supports per-item redemption on a selected menu in the cart!)
+        const eligibleRedeemCount = this.cart.length;
+        let redeemDiscountAmount = 0;
+        if (this.isRedeemingPoints && this.cartMember && this.cart.length > 0) {
+            const maxRedeemVal = Number(this.loyaltySettings.redeemDiscount || 70);
+            if (this.redeemedCartItemId) {
+                const targetItem = this.cart.find(it => (it.cartItemId || it.product.id) === this.redeemedCartItemId);
+                if (targetItem) {
+                    const lineTotal = this.getItemUnitPrice(targetItem) * Number(targetItem.qty !== undefined ? targetItem.qty : (targetItem.quantity || 1));
+                    redeemDiscountAmount = Math.min(maxRedeemVal, lineTotal);
+                } else {
+                    // Target item removed from cart -> auto-clear redemption
+                    this.redeemedCartItemId = null;
+                    this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
+                }
+            } else {
+                redeemDiscountAmount = Math.min(maxRedeemVal, subtotal);
+            }
+            discountAmount += redeemDiscountAmount;
         }
 
         discountAmount = Math.min(discountAmount, subtotal);
@@ -1210,6 +1265,8 @@ class POSStore {
         return {
             subtotal,
             discountAmount,
+            redeemDiscountAmount,
+            eligibleRedeemCount,
             afterDiscount,
             vatAmount,
             vatRate: vatRateVal,
@@ -1608,9 +1665,266 @@ class POSStore {
     }
 
     searchMembers(query) {
-        if (!query) return this.getMembers();
-        const q = query.trim().toLowerCase();
-        return this.getMembers().filter(m => (m.name && m.name.toLowerCase().includes(q)) || (m.phone && m.phone.includes(q)));
+        const raw = (query || "").trim();
+        if (!raw) return [];
+        const qLower = raw.toLowerCase();
+        const qDigits = raw.replace(/\D/g, "");
+        return this.getMembers().filter(m => {
+            const nameMatch = m.name && m.name.toLowerCase().includes(qLower);
+            const phoneRaw = String(m.phone || "");
+            const phoneDigits = phoneRaw.replace(/\D/g, "");
+            const phoneMatch = phoneRaw.toLowerCase().includes(qLower) || (qDigits.length > 0 && phoneDigits.includes(qDigits));
+            return nameMatch || phoneMatch;
+        });
+    }
+
+    // ----------------------------------------------------------------------
+    // CUSTOM POS PAGES (8 columns x 4 rows = 32 slots MAX per page)
+    // ----------------------------------------------------------------------
+    getCustomPages() {
+        if (!Array.isArray(this.customPages) || this.customPages.length === 0) {
+            this.customPages = [{ id: "page_1", name: "หน้าเปล่า 1", slots: Array(32).fill(null) }];
+        this.discountPresets = [
+            { id: "disc_1", name: "ส่วนลด 10%", type: "percent", value: 10, enabled: true },
+            { id: "disc_2", name: "ส่วนลด ฿20", type: "fixed", value: 20, enabled: true },
+            { id: "disc_3", name: "ส่วนลดพนักงาน 50%", type: "percent", value: 50, enabled: true }
+        ];
+        }
+        // Strictly enforce 32 slots per page (8 x 4)
+        this.customPages.forEach(p => {
+            if (!Array.isArray(p.slots)) p.slots = Array(32).fill(null);
+            if (p.slots.length < 32) {
+                while (p.slots.length < 32) p.slots.push(null);
+            } else if (p.slots.length > 32) {
+                p.slots = p.slots.slice(0, 32);
+            }
+        });
+        return this.customPages;
+    }
+
+    _persistCustomPagesNow() {
+        try {
+            localStorage.setItem("NIMBUS_CUSTOM_PAGES_V1", JSON.stringify(this.getCustomPages()));
+        } catch (e) {}
+        this._flushSaveNow();
+        this.notifyListeners();
+    }
+
+    addCustomPage(customName = "") {
+        const pages = this.getCustomPages();
+        const nextNum = pages.length + 1;
+        const page = {
+            id: "page_" + Date.now() + "_" + nextNum,
+            name: (customName || "").trim() || `หน้าเปล่า ${nextNum}`,
+            slots: Array(32).fill(null)
+        };
+        pages.push(page);
+        this._persistCustomPagesNow();
+        return page;
+    }
+
+    renameCustomPage(pageId, newName) {
+        const clean = (newName || "").trim();
+        if (!clean) return false;
+        const page = this.getCustomPages().find(p => p.id === pageId);
+        if (!page) return false;
+        page.name = clean;
+        this._persistCustomPagesNow();
+        return true;
+    }
+
+    deleteCustomPage(pageId) {
+        const pages = this.getCustomPages();
+        if (pages.length <= 1) return false;
+        this.customPages = pages.filter(p => p.id !== pageId);
+        this._persistCustomPagesNow();
+        return true;
+    }
+
+    setCustomPageSlot(pageId, slotIndex, productId = null) {
+        const idx = Number(slotIndex);
+        if (isNaN(idx) || idx < 0 || idx >= 32) return false; // Strictly max 32 slots (8x4)
+        const page = this.getCustomPages().find(p => p.id === pageId);
+        if (!page) return false;
+        page.slots[idx] = productId ? String(productId) : null;
+        this._persistCustomPagesNow();
+        return true;
+    }
+
+    swapCustomPageSlots(pageId, fromIndex, toIndex) {
+        const a = Number(fromIndex);
+        const b = Number(toIndex);
+        if (isNaN(a) || isNaN(b) || a < 0 || a >= 32 || b < 0 || b >= 32 || a === b) return false;
+        const page = this.getCustomPages().find(p => p.id === pageId);
+        if (!page) return false;
+        const tmp = page.slots[a];
+        page.slots[a] = page.slots[b];
+        page.slots[b] = tmp;
+        this._persistCustomPagesNow();
+        return true;
+    }
+
+    // ----------------------------------------------------------------------
+    // CATEGORY & DISCOUNT PRESET MANAGEMENT
+    // ----------------------------------------------------------------------
+    saveCategory(catData) {
+        if (!Array.isArray(this.categories)) this.categories = [{ id: "cat_all", name: "ทั้งหมด", icon: "grid" }];
+        const cleanName = String(catData.name || "").trim();
+        if (!cleanName) return null;
+        if (catData.id) {
+            const idx = this.categories.findIndex(c => c.id === catData.id);
+            if (idx >= 0) {
+                this.categories[idx] = {
+                    ...this.categories[idx],
+                    name: cleanName,
+                    color: catData.color !== undefined ? catData.color : (this.categories[idx].color || ""),
+                    image: catData.image !== undefined ? catData.image : (this.categories[idx].image || "")
+                };
+                this._flushSaveNow();
+                this.notifyListeners();
+                return this.categories[idx];
+            }
+        }
+        const newCat = {
+            id: "cat_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+            name: cleanName,
+            color: catData.color || "",
+            image: catData.image || ""
+        };
+        this.categories.push(newCat);
+        this._flushSaveNow();
+        this.notifyListeners();
+        return newCat;
+    }
+
+    deleteCategory(catId) {
+        if (!catId || catId === "cat_all") return false;
+        this.categories = (this.categories || []).filter(c => c.id !== catId);
+        // Move products in deleted category to cat_uncategorized
+        const hasOrphans = (this.products || []).some(p => p.category === catId);
+        if (hasOrphans) {
+            if (!this.categories.some(c => c.id === "cat_uncategorized")) {
+                this.categories.push({ id: "cat_uncategorized", name: "ไม่ระบุหมวดหมู่" });
+            }
+            (this.products || []).forEach(p => {
+                if (p.category === catId) p.category = "cat_uncategorized";
+            });
+        }
+        // Clear any custom page slots referencing this deleted category
+        this.getCustomPages().forEach(pg => {
+            pg.slots = pg.slots.map(s => (s === `catref:${catId}` ? null : s));
+        });
+        this._persistCustomPagesNow();
+        return true;
+    }
+
+    getDiscountPresets() {
+        if (!Array.isArray(this.discountPresets)) {
+            this.discountPresets = [];
+        }
+        return this.discountPresets;
+    }
+
+    saveDiscountPreset(preset) {
+        const list = this.getDiscountPresets();
+        const cleanName = String(preset.name || "").trim();
+        if (!cleanName) return null;
+        const obj = {
+            id: preset.id || ("disc_" + Date.now() + "_" + Math.floor(Math.random() * 1000)),
+            name: cleanName,
+            type: preset.type === "fixed" ? "fixed" : "percent",
+            value: Math.max(0, Number(preset.value) || 0),
+            enabled: preset.enabled !== false
+        };
+        const idx = list.findIndex(d => d.id === obj.id);
+        if (idx >= 0) list[idx] = obj;
+        else list.push(obj);
+        this._flushSaveNow();
+        this.notifyListeners();
+        return obj;
+    }
+
+    deleteDiscountPreset(id) {
+        this.discountPresets = this.getDiscountPresets().filter(d => d.id !== id);
+        this._flushSaveNow();
+        this.notifyListeners();
+        return true;
+    }
+
+    setDiscount(typeOrObj, value = 0, name = "") {
+        const type = (typeOrObj && typeof typeOrObj === "object")
+            ? (typeOrObj.type === "fixed" ? "fixed" : "percent")
+            : (typeOrObj === "fixed" ? "fixed" : "percent");
+        const val = (typeOrObj && typeof typeOrObj === "object")
+            ? Math.max(0, Number(typeOrObj.value) || 0)
+            : Math.max(0, Number(value) || 0);
+        const label = (typeOrObj && typeof typeOrObj === "object" && typeOrObj.name)
+            ? String(typeOrObj.name)
+            : (name || (type === "percent" ? `ส่วนลด ${val}%` : `ส่วนลด ฿${val.toLocaleString()}`));
+        const presetId = (typeOrObj && typeof typeOrObj === "object" && typeOrObj.id) ? String(typeOrObj.id) : "";
+
+        if (!Array.isArray(this.appliedDiscounts)) this.appliedDiscounts = [];
+        if (val <= 0) {
+            this.appliedDiscounts = [];
+            this.discount = { type: "percent", value: 0 };
+            this.notifyListeners();
+            return this.discount;
+        }
+
+        if (type === "percent") {
+            // RULE: Percent discount allows ONLY 1 active at a time (replaces previous % discount)
+            this.appliedDiscounts = this.appliedDiscounts.filter(d => d && d.type !== "percent");
+            this.appliedDiscounts.unshift({
+                uid: "ad_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+                id: presetId,
+                name: label,
+                type: "percent",
+                value: val
+            });
+        } else {
+            // RULE: Fixed Baht discount can stack UNLIMITED times with any other % or ฿ discounts!
+            this.appliedDiscounts.push({
+                uid: "ad_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+                id: presetId,
+                name: label,
+                type: "fixed",
+                value: val
+            });
+        }
+        this.discount = { type, value: val };
+        this.notifyListeners();
+        return this.discount;
+    }
+
+    removeAppliedDiscount(uid) {
+        if (!Array.isArray(this.appliedDiscounts)) return;
+        this.appliedDiscounts = this.appliedDiscounts.filter(d => d && d.uid !== uid);
+        if (this.appliedDiscounts.length === 0) {
+            this.discount = { type: "percent", value: 0 };
+        }
+        this.notifyListeners();
+    }
+
+    clearAllDiscounts() {
+        this.appliedDiscounts = [];
+        this.discount = { type: "percent", value: 0 };
+        this.notifyListeners();
+    }
+
+    toggleRedeemOnCartItem(cartItemId) {
+        if (!this.cartMember) return false;
+        const reqPoints = Number(this.loyaltySettings.redeemPoints || 10);
+        if (Number(this.cartMember.points || 0) < reqPoints) return false;
+        if (this.isRedeemingPoints && this.redeemedCartItemId === cartItemId) {
+            this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
+            this.redeemedCartItemId = null;
+        } else {
+            this.isRedeemingPoints = true;
+            this.redeemedCartItemId = cartItemId;
+        }
+        this.notifyListeners();
+        return this.isRedeemingPoints;
     }
 
     saveMember(member) {
@@ -1646,12 +1960,14 @@ class POSStore {
     setCartMember(member) {
         this.cartMember = member;
         this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
         this.save();
     }
 
     clearCartMember() {
         this.cartMember = null;
         this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
         this.save();
     }
 
@@ -1660,6 +1976,7 @@ class POSStore {
         const requiredPts = Number(this.loyaltySettings.redeemPoints || 10);
         if ((this.cartMember.points || 0) < requiredPts) {
             this.isRedeemingPoints = false;
+        this.redeemedCartItemId = null;
             this.save();
             return false;
         }

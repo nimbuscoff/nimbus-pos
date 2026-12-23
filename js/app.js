@@ -35,7 +35,32 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // Active state tracking in app
-    let activeCategory = "cat_all";
+    let activeCategory = (store.getCustomPages && store.getCustomPages()[0]) ? store.getCustomPages()[0].id : "page_1";
+    let allProductsCatFilter = "cat_all";
+    let activeSlotPickerTarget = null; // { pageId, slotIndex }
+    let activeSlotPickerTab = "products"; // 'products' | 'categories'
+    let activeCustomPageCatDrill = null; // { pageId, categoryId, categoryName }
+    let isCustomPageEditMode = false;
+
+    function setCustomPageEditMode(enabled) {
+        isCustomPageEditMode = Boolean(enabled);
+        const banner = document.getElementById("custom-page-edit-banner");
+        const grid = document.getElementById("product-grid");
+        const btnHold = document.getElementById("btn-hold-order");
+        const btnCheckout = document.getElementById("btn-checkout");
+        const btnExitEdit = document.getElementById("btn-exit-custom-page-edit");
+        if (banner) banner.classList.toggle("hidden", !isCustomPageEditMode);
+        if (grid) grid.classList.toggle("is-custom-edit-mode", isCustomPageEditMode);
+        // Replace พักบิล & ชำระเงิน with เสร็จสิ้น button while in Custom Page Edit Mode!
+        if (btnHold) btnHold.classList.toggle("hidden", isCustomPageEditMode);
+        if (btnCheckout) btnCheckout.classList.toggle("hidden", isCustomPageEditMode);
+        if (btnExitEdit) btnExitEdit.classList.toggle("hidden", !isCustomPageEditMode);
+        renderProductGrid();
+    }
+    document.getElementById("btn-exit-custom-page-edit")?.addEventListener("click", () => {
+        setCustomPageEditMode(false);
+        if (window.showToast) window.showToast("บันทึกการจัดวางหน้าเมนูเรียบร้อยแล้ว", "success", 1800);
+    });
     let searchQuery = "";
     let selectedPayMethod = "cash";
     let activeDiscountType = "percent";
@@ -698,55 +723,342 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // ----------------------------------------------------------------------
-    // 3. CASHIER VIEW CONTROLLER
+    // 3. CASHIER VIEW CONTROLLER (Custom 8x4 Blank Pages + All Menu + 🔍 Search)
     // ----------------------------------------------------------------------
     function renderCategories() {
         const container = document.getElementById("categories-container");
         if (!container) return;
 
         container.innerHTML = "";
-        const isEditMode = window.uiEditorEngine && window.uiEditorEngine.isEditMode;
+        const customPages = store.getCustomPages ? store.getCustomPages() : [{ id: "page_1", name: "หน้าเปล่า 1", slots: Array(32).fill(null) }];
 
-        store.categories.forEach(cat => {
-            const chip = document.createElement("button");
-            chip.className = `category-chip ${cat.id === activeCategory ? 'active' : ''}`;
-            chip.textContent = cat.name;
-            chip.setAttribute("data-cat-id", cat.id);
-            
-            chip.addEventListener("click", () => {
-                activeCategory = cat.id;
+        // Ensure activeCategory points to a valid custom page or "cat_all"
+        const validIds = new Set([...customPages.map(p => p.id), "cat_all"]);
+        if (!validIds.has(activeCategory)) {
+            activeCategory = customPages[0].id;
+        }
+
+        // 1. Custom Blank Pages (หน้าเปล่า 1, หน้าเปล่า 2, ... — renameable!)
+        customPages.forEach(page => {
+            const isActive = (activeCategory === page.id && !searchQuery);
+            const chipWrap = document.createElement("div");
+            chipWrap.className = `category-chip custom-page-chip ${isActive ? 'active' : ''}`;
+            chipWrap.setAttribute("data-page-id", page.id);
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "custom-page-name";
+            nameSpan.textContent = page.name;
+            chipWrap.appendChild(nameSpan);
+
+            // Rename pencil icon on active custom page (or double-click any page name)
+            const renameBtn = document.createElement("button");
+            renameBtn.type = "button";
+            renameBtn.className = "chip-inline-action";
+            renameBtn.title = `เปลี่ยนชื่อ "${page.name}"`;
+            renameBtn.innerHTML = `<i data-lucide="pencil" style="width:12px;height:12px;"></i>`;
+            renameBtn.addEventListener("click", (ev) => {
+                ev.stopPropagation();
+                const newName = prompt(`ตั้งชื่อหน้าใหม่แทน "${page.name}":`, page.name);
+                if (newName && newName.trim()) {
+                    store.renameCustomPage(page.id, newName.trim());
+                    renderCategories();
+                    if (window.showToast) window.showToast(`เปลี่ยนชื่อหน้าเป็น "${newName.trim()}" เรียบร้อย`, "success", 1800);
+                }
+            });
+            chipWrap.appendChild(renameBtn);
+
+            // Delete button if there is more than 1 custom page
+            if (customPages.length > 1) {
+                const delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "chip-inline-action chip-inline-del";
+                delBtn.title = `ลบหน้า "${page.name}"`;
+                delBtn.innerHTML = `<i data-lucide="x" style="width:12px;height:12px;"></i>`;
+                delBtn.addEventListener("click", (ev) => {
+                    ev.stopPropagation();
+                    if (confirm(`ต้องการลบ "${page.name}" ใช่หรือไม่?`)) {
+                        store.deleteCustomPage(page.id);
+                        if (activeCategory === page.id) {
+                            activeCategory = store.getCustomPages()[0].id;
+                        }
+                        renderCategories();
+                        renderProductGrid();
+                    }
+                });
+                chipWrap.appendChild(delBtn);
+            }
+
+            chipWrap.addEventListener("click", () => {
+                activeCategory = page.id;
+                activeCustomPageCatDrill = null;
+                if (isCustomPageEditMode) setCustomPageEditMode(false);
+                document.getElementById("custom-page-cat-drill-bar")?.classList.add("hidden");
                 renderCategories();
                 renderProductGrid();
             });
-            container.appendChild(chip);
+            chipWrap.addEventListener("dblclick", (ev) => {
+                ev.stopPropagation();
+                const newName = prompt(`ตั้งชื่อหน้าใหม่แทน "${page.name}":`, page.name);
+                if (newName && newName.trim()) {
+                    store.renameCustomPage(page.id, newName.trim());
+                    renderCategories();
+                }
+            });
+
+            container.appendChild(chipWrap);
         });
 
-        // In Edit Mode, display a dedicated button to rename the currently active category
-        if (isEditMode && activeCategory !== "cat_all") {
-            const currentCatObj = store.categories.find(c => c.id === activeCategory);
-            if (currentCatObj) {
-                const editBtn = document.createElement("button");
-                editBtn.className = "category-chip edit-cat-chip";
-                editBtn.style.backgroundColor = "#e0e7ff";
-                editBtn.style.color = "#4338ca";
-                editBtn.style.border = "1.5px dashed #6366f1";
-                editBtn.style.fontWeight = "600";
-                editBtn.innerHTML = `✏️ แก้ไขชื่อหมวดหมู่ "${currentCatObj.name}"`;
-                
-                editBtn.addEventListener("click", () => {
-                    const newName = prompt(`ระบุชื่อใหม่สำหรับหมวดหมู่ "${currentCatObj.name}":`, currentCatObj.name);
-                    if (newName && newName.trim() !== "") {
-                        currentCatObj.name = newName.trim();
-                        store.save();
-                        renderCategories();
-                        if (window.showToast) window.showToast(`เปลี่ยนชื่อหมวดหมู่เป็น "${currentCatObj.name}" เรียบร้อย`, "success", 2000);
-                    }
-                });
-                container.appendChild(editBtn);
+        // 2. "+" Button to add a new custom blank page
+        const addPageBtn = document.createElement("button");
+        addPageBtn.type = "button";
+        addPageBtn.id = "btn-add-custom-page";
+        addPageBtn.className = "category-chip category-chip-add-page";
+        addPageBtn.title = "เพิ่มหน้าเปล่าใหม่ (8×4 = 32 ช่อง)";
+        addPageBtn.innerHTML = `<i data-lucide="plus" style="width:15px;height:15px;"></i>`;
+        addPageBtn.addEventListener("click", () => {
+            const created = store.addCustomPage();
+            activeCategory = created.id;
+            renderCategories();
+            renderProductGrid();
+            if (window.showToast) window.showToast(`เพิ่ม "${created.name}" (8×4 ช่อง) เรียบร้อย — กดค้างที่ช่องเพื่อเพิ่มเมนู`, "success", 2200);
+        });
+        container.appendChild(addPageBtn);
+
+        // 3. "ทั้งหมด" Button to browse ALL products
+        const allBtn = document.createElement("button");
+        allBtn.type = "button";
+        allBtn.id = "btn-view-all-products";
+        allBtn.className = `category-chip category-chip-all ${(activeCategory === "cat_all" && !searchQuery) ? 'active' : ''}`;
+        allBtn.textContent = "ทั้งหมด";
+        allBtn.setAttribute("data-cat-id", "cat_all");
+        allBtn.addEventListener("click", () => {
+            activeCategory = "cat_all";
+            activeCustomPageCatDrill = null;
+            if (isCustomPageEditMode) setCustomPageEditMode(false);
+            document.getElementById("custom-page-cat-drill-bar")?.classList.add("hidden");
+            renderCategories();
+            renderProductGrid();
+        });
+        container.appendChild(allBtn);
+
+        // Update optional category dropdown when viewing "ทั้งหมด"
+        const catFilterBar = document.getElementById("all-products-cat-filter-bar");
+        const catFilterSelect = document.getElementById("all-products-cat-select");
+        if (catFilterBar && catFilterSelect) {
+            if (activeCategory === "cat_all" && !searchQuery) {
+                catFilterBar.classList.remove("hidden");
+                const prevVal = allProductsCatFilter || "cat_all";
+                catFilterSelect.innerHTML = (store.categories || []).map(c =>
+                    `<option value="${c.id}" ${c.id === prevVal ? 'selected' : ''}>${c.name}</option>`
+                ).join("");
+            } else {
+                catFilterBar.classList.add("hidden");
             }
         }
+
+        refreshIcons();
     }
     window.renderCategories = renderCategories;
+
+    // Bind Category Filter Dropdown inside "ทั้งหมด" view
+    document.getElementById("all-products-cat-select")?.addEventListener("change", (e) => {
+        allProductsCatFilter = e.target.value || "cat_all";
+        renderProductGrid();
+    });
+
+    // Bind Magnifying Glass Search Toggle at Far Left of Category Bar
+    document.getElementById("btn-toggle-cashier-search")?.addEventListener("click", () => {
+        const bar = document.getElementById("cashier-inline-search-bar");
+        const inp = document.getElementById("product-search");
+        if (!bar) return;
+        const willOpen = bar.classList.contains("hidden");
+        bar.classList.toggle("hidden");
+        if (willOpen && inp) {
+            inp.focus();
+        } else if (!willOpen) {
+            searchQuery = "";
+            if (inp) inp.value = "";
+            document.getElementById("clear-search-btn")?.classList.add("hidden");
+            renderCategories();
+            renderProductGrid();
+        }
+    });
+    document.getElementById("btn-close-cashier-search")?.addEventListener("click", () => {
+        const bar = document.getElementById("cashier-inline-search-bar");
+        const inp = document.getElementById("product-search");
+        if (bar) bar.classList.add("hidden");
+        searchQuery = "";
+        if (inp) inp.value = "";
+        document.getElementById("clear-search-btn")?.classList.add("hidden");
+        renderCategories();
+        renderProductGrid();
+    });
+
+    // Custom 8x4 Slot Product Picker Modal Controller
+    function openCustomSlotPickerModal(pageId, slotIndex) {
+        activeSlotPickerTarget = { pageId, slotIndex };
+        const modal = document.getElementById("modal-custom-slot-picker");
+        const titleEl = document.getElementById("slot-picker-title");
+        const searchEl = document.getElementById("slot-picker-search");
+        const catSel = document.getElementById("slot-picker-cat-filter");
+        const clearBtn = document.getElementById("btn-slot-picker-clear");
+        if (!modal) return;
+
+        const page = store.getCustomPages().find(p => p.id === pageId);
+        const curSlotVal = page ? page.slots[slotIndex] : null;
+        const rowNum = Math.floor(slotIndex / 8) + 1;
+        const colNum = (slotIndex % 8) + 1;
+        if (titleEl) titleEl.innerHTML = `<i data-lucide="grid"></i> เลือกเมนูหรือหมวดหมู่ใส่ "${page ? page.name : ''}" (แถว ${rowNum} ช่อง ${colNum})`;
+        if (clearBtn) clearBtn.classList.toggle("hidden", !curSlotVal);
+        if (searchEl) searchEl.value = "";
+        if (catSel) {
+            catSel.innerHTML = (store.categories || []).map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+        }
+
+        // Auto-select tab matching existing slot content
+        activeSlotPickerTab = (curSlotVal && String(curSlotVal).startsWith("catref:"))
+            ? "categories"
+            : ((curSlotVal && String(curSlotVal).startsWith("discref:")) ? "discounts" : "products");
+        updateSlotPickerTabUI();
+        renderSlotPickerProducts();
+        modal.classList.remove("hidden");
+        refreshIcons();
+        if (searchEl) setTimeout(() => searchEl.focus(), 60);
+    }
+
+    function updateSlotPickerTabUI() {
+        document.getElementById("btn-slot-tab-products")?.classList.toggle("active", activeSlotPickerTab === "products");
+        document.getElementById("btn-slot-tab-categories")?.classList.toggle("active", activeSlotPickerTab === "categories");
+        document.getElementById("btn-slot-tab-discounts")?.classList.toggle("active", activeSlotPickerTab === "discounts");
+        const catWrap = document.getElementById("slot-picker-cat-filter-wrap");
+        if (catWrap) catWrap.classList.toggle("hidden", activeSlotPickerTab !== "products");
+    }
+
+    document.getElementById("btn-slot-tab-products")?.addEventListener("click", () => {
+        activeSlotPickerTab = "products";
+        updateSlotPickerTabUI();
+        renderSlotPickerProducts();
+    });
+    document.getElementById("btn-slot-tab-categories")?.addEventListener("click", () => {
+        activeSlotPickerTab = "categories";
+        updateSlotPickerTabUI();
+        renderSlotPickerProducts();
+    });
+    document.getElementById("btn-slot-tab-discounts")?.addEventListener("click", () => {
+        activeSlotPickerTab = "discounts";
+        updateSlotPickerTabUI();
+        renderSlotPickerProducts();
+    });
+    document.getElementById("btn-back-from-cat-drill")?.addEventListener("click", () => {
+        activeCustomPageCatDrill = null;
+        document.getElementById("custom-page-cat-drill-bar")?.classList.add("hidden");
+        renderProductGrid();
+    });
+
+    function renderSlotPickerProducts() {
+        const gridEl = document.getElementById("slot-picker-grid");
+        if (!gridEl || !activeSlotPickerTarget) return;
+        const q = (document.getElementById("slot-picker-search")?.value || "").trim().toLowerCase();
+
+        // TAB 3: DISCOUNTS
+        if (activeSlotPickerTab === "discounts") {
+            const discs = (store.getDiscountPresets ? store.getDiscountPresets() : []).filter(d => d && d.enabled !== false && (!q || (d.name || "").toLowerCase().includes(q)));
+            if (discs.length === 0) {
+                gridEl.innerHTML = `<div class="text-muted text-center py-4" style="grid-column: 1 / -1;">ไม่พบรายการส่วนลด (เพิ่มได้ที่ คลังสินค้า → แท็บ 3. ส่วนลด)</div>`;
+                return;
+            }
+            gridEl.innerHTML = discs.map(d => {
+                const valStr = d.type === "percent" ? `-${d.value}%` : `-฿${Number(d.value || 0).toLocaleString()}`;
+                return `
+                    <button type="button" class="slot-picker-item" data-disc-ref="discref:${d.id}" style="background: #fff7ed; border-color: #fdba74;">
+                        <span class="slot-picker-name">🏷️ ${d.name}</span>
+                        <span class="slot-picker-price" style="color: #c2410c;">${valStr}</span>
+                    </button>
+                `;
+            }).join("");
+
+            gridEl.querySelectorAll(".slot-picker-item[data-disc-ref]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const refVal = btn.getAttribute("data-disc-ref");
+                    store.setCustomPageSlot(activeSlotPickerTarget.pageId, activeSlotPickerTarget.slotIndex, refVal);
+                    document.getElementById("modal-custom-slot-picker")?.classList.add("hidden");
+                    renderProductGrid();
+                    if (window.showToast) window.showToast("เพิ่มปุ่มส่วนลดลงช่องเรียบร้อยแล้ว", "success", 1500);
+                });
+            });
+            return;
+        }
+
+        // TAB 2: CATEGORIES (FOLDERS)
+        if (activeSlotPickerTab === "categories") {
+            const cats = (store.categories || []).filter(c => c && c.id !== "cat_all" && (!q || (c.name || "").toLowerCase().includes(q)));
+            if (cats.length === 0) {
+                gridEl.innerHTML = `<div class="text-muted text-center py-4" style="grid-column: 1 / -1;">ไม่พบหมวดหมู่ที่ค้นหา</div>`;
+                return;
+            }
+            gridEl.innerHTML = cats.map(c => {
+                const cnt = (store.products || []).filter(p => p.category === c.id).length;
+                return `
+                    <button type="button" class="slot-picker-item" data-cat-ref="catref:${c.id}" style="background: #f0f5ff; border-color: #bfd4ff;">
+                        <span class="slot-picker-name">📁 ${c.name}</span>
+                        <span class="slot-picker-price">${cnt} เมนู</span>
+                    </button>
+                `;
+            }).join("");
+
+            gridEl.querySelectorAll(".slot-picker-item[data-cat-ref]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    const refVal = btn.getAttribute("data-cat-ref");
+                    store.setCustomPageSlot(activeSlotPickerTarget.pageId, activeSlotPickerTarget.slotIndex, refVal);
+                    document.getElementById("modal-custom-slot-picker")?.classList.add("hidden");
+                    renderProductGrid();
+                    if (window.showToast) window.showToast("เพิ่มหมวดหมู่ลงช่องเรียบร้อยแล้ว", "success", 1500);
+                });
+            });
+            return;
+        }
+
+        // TAB 1: INDIVIDUAL PRODUCTS
+        const catId = document.getElementById("slot-picker-cat-filter")?.value || "cat_all";
+
+        const matches = (store.products || []).filter(p => {
+            const matchCat = (catId === "cat_all") || (p.category === catId);
+            const matchQ = !q || (p.name && p.name.toLowerCase().includes(q)) || (p.sku && String(p.sku).toLowerCase().includes(q)) || String(p.id).toLowerCase().includes(q);
+            return matchCat && matchQ;
+        });
+
+        if (matches.length === 0) {
+            gridEl.innerHTML = `<div class="text-muted text-center py-4" style="grid-column: 1 / -1;">ไม่พบเมนูที่ค้นหา</div>`;
+            return;
+        }
+
+        gridEl.innerHTML = matches.map(p => `
+            <button type="button" class="slot-picker-item" data-prod-id="${p.id}">
+                <span class="slot-picker-name">${p.name}</span>
+                <span class="slot-picker-price">฿${Number(p.price || 0).toLocaleString()}</span>
+            </button>
+        `).join("");
+
+        gridEl.querySelectorAll(".slot-picker-item").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const pid = btn.getAttribute("data-prod-id");
+                store.setCustomPageSlot(activeSlotPickerTarget.pageId, activeSlotPickerTarget.slotIndex, pid);
+                document.getElementById("modal-custom-slot-picker")?.classList.add("hidden");
+                renderProductGrid();
+                if (window.showToast) window.showToast("เพิ่มเมนูลงช่องเรียบร้อยแล้ว", "success", 1500);
+            });
+        });
+    }
+
+    document.getElementById("slot-picker-search")?.addEventListener("input", renderSlotPickerProducts);
+    document.getElementById("slot-picker-cat-filter")?.addEventListener("change", renderSlotPickerProducts);
+    document.getElementById("btn-slot-picker-clear")?.addEventListener("click", () => {
+        if (!activeSlotPickerTarget) return;
+        store.setCustomPageSlot(activeSlotPickerTarget.pageId, activeSlotPickerTarget.slotIndex, null);
+        document.getElementById("modal-custom-slot-picker")?.classList.add("hidden");
+        renderProductGrid();
+        if (window.showToast) window.showToast("ล้างเมนูออกจากช่องเรียบร้อยแล้ว", "info", 1500);
+    });
 
     function renderProductGrid() {
         const grid = document.getElementById("product-grid");
@@ -754,27 +1066,346 @@ document.addEventListener("DOMContentLoaded", () => {
 
         grid.innerHTML = "";
 
-        // Check if Edit Mode is active
-        const isEditMode = window.uiEditorEngine && window.uiEditorEngine.isEditMode;
+        const customPages = store.getCustomPages ? store.getCustomPages() : [];
+        const activeCustomPage = (!searchQuery && activeCategory !== "cat_all")
+            ? customPages.find(p => p.id === activeCategory)
+            : null;
 
-        // Filter products by active category & search query
+        // MODE A: CUSTOM BLANK PAGE — STRICTLY 8 COLUMNS × 4 ROWS = 32 SLOTS MAX (Products & Category Folders!)
+        if (activeCustomPage && !(activeCustomPageCatDrill && activeCustomPageCatDrill.pageId === activeCustomPage.id)) {
+            document.getElementById("custom-page-cat-drill-bar")?.classList.add("hidden");
+            grid.classList.add("custom-page-8x4");
+            grid.classList.toggle("is-custom-edit-mode", isCustomPageEditMode);
+            const editBanner = document.getElementById("custom-page-edit-banner");
+            if (editBanner) editBanner.classList.toggle("hidden", !isCustomPageEditMode);
+            const prodById = new Map((store.products || []).map(p => [String(p.id), p]));
+            const catById = new Map((store.categories || []).map(c => [String(c.id), c]));
+            const discById = new Map((store.getDiscountPresets ? store.getDiscountPresets() : []).map(d => [String(d.id), d]));
+
+            for (let slotIdx = 0; slotIdx < 32; slotIdx++) {
+                const assignedVal = activeCustomPage.slots[slotIdx];
+                const isCatRef = Boolean(assignedVal && String(assignedVal).startsWith("catref:"));
+                const isDiscRef = Boolean(assignedVal && String(assignedVal).startsWith("discref:"));
+                const catObj = isCatRef ? catById.get(String(assignedVal).slice(7)) : null;
+                const discObj = isDiscRef ? discById.get(String(assignedVal).slice(8)) : null;
+                const p = (!isCatRef && !isDiscRef && assignedVal) ? prodById.get(String(assignedVal)) : null;
+                const card = document.createElement("div");
+                card.setAttribute("data-slot-idx", String(slotIdx));
+
+                if (catObj || discObj || p) {
+                    const displayLabel = catObj ? catObj.name : (discObj ? discObj.name : p.name);
+
+                    if (discObj) {
+                        const valStr = discObj.type === "percent" ? `-${discObj.value}%` : `-฿${Number(discObj.value || 0).toLocaleString()}`;
+                        card.className = "product-card slot-card-filled slot-card-discount";
+                        card.title = isCustomPageEditMode ? `กดค้างแล้วลากเพื่อย้ายช่อง หรือคลิกเพื่อเปลี่ยน/ลบส่วนลด "${discObj.name}"` : `กดเพื่อใช้ส่วนลด "${discObj.name}" (${valStr}) กับบิลนี้`;
+                        card.innerHTML = `
+                            <div style="font-size: 1.15rem; line-height: 1;">🏷️</div>
+                            <div class="slot-cat-name-center" style="font-size: 0.82rem; color: #9a3412;">${discObj.name}</div>
+                            <span class="slot-disc-badge">${valStr}</span>
+                        `;
+                    } else if (catObj) {
+                        const hasCatImg = Boolean(catObj.image);
+                        const customBg = (catObj.color || "").trim();
+                        // Compute crisp contrasting text color when a custom hex color is set
+                        let textColor = "";
+                        if (/^#[0-9a-f]{6}$/i.test(customBg)) {
+                            const r = parseInt(customBg.slice(1, 3), 16);
+                            const g = parseInt(customBg.slice(3, 5), 16);
+                            const b = parseInt(customBg.slice(5, 7), 16);
+                            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                            textColor = lum < 0.58 ? "#ffffff" : "#0f172a";
+                        }
+                        card.className = `product-card slot-card-filled slot-card-category ${hasCatImg ? 'has-cat-image' : 'no-cat-image'}`;
+                        if (customBg) {
+                            card.style.setProperty("background", customBg, "important");
+                            card.style.setProperty("border-color", customBg, "important");
+                            if (textColor) card.style.setProperty("color", textColor, "important");
+                        }
+                        card.title = isCustomPageEditMode ? `กดค้างแล้วลากเพื่อย้ายช่อง หรือคลิกเพื่อเปลี่ยน/ลบหมวดหมู่ "${catObj.name}"` : `เปิดดูเมนูในหมวดหมู่ "${catObj.name}"`;
+                        if (hasCatImg) {
+                            card.innerHTML = `
+                                <div class="slot-cat-image-wrap"><img class="slot-cat-image" src="${catObj.image}" alt="${catObj.name}" loading="lazy"></div>
+                                <div class="slot-cat-name-under" ${textColor ? `style="color:${textColor};"` : ''}>${catObj.name}</div>
+                            `;
+                        } else {
+                            card.innerHTML = `
+                                <div class="slot-cat-name-center" ${textColor ? `style="color:${textColor};"` : ''}>${catObj.name}</div>
+                            `;
+                        }
+                    } else {
+                        const lowThreshold = p.lowStockThreshold !== undefined ? Number(p.lowStockThreshold) : 5;
+                        const isInactive = p.isActive === false;
+                        const isUnlimited = Boolean(p.unlimitedStock) || p.trackStock === false;
+                        const stockClass = isUnlimited ? '' : (p.stock <= 0 ? 'out-of-stock' : (p.stock <= lowThreshold ? 'low-stock' : ''));
+                        const mediaHtml = p.image
+                            ? `<div class="card-image-wrap"><img class="product-card-img" src="${p.image}" alt="${p.name}" loading="lazy"></div>`
+                            : `<div class="card-image-wrap"><div class="card-image-placeholder"><i data-lucide="image"></i></div></div>`;
+                        const stockBadgeText = isInactive
+                            ? 'ปิดขาย'
+                            : (isUnlimited ? '∞ ไม่จำกัด' : (p.stock <= 0 ? 'หมด' : `เหลือ ${p.stock}`));
+                        card.className = `product-card slot-card-filled slot-card-product-full ${isInactive ? 'is-inactive' : ''} ${stockClass}`;
+                        card.title = isCustomPageEditMode ? `กดค้างแล้วลากเพื่อย้ายช่อง หรือคลิกเพื่อเปลี่ยน/ลบ "${p.name}"` : `${p.name} (กดค้างเพื่อย้ายช่องหรือแก้ไขเมนู)`;
+                        card.innerHTML = `
+                            ${mediaHtml}
+                            <div class="product-title">${p.name}</div>
+                            <div class="product-meta">
+                                <span class="price">฿${Number(p.price || 0).toLocaleString()}</span>
+                                <span class="stock-badge">${stockBadgeText}</span>
+                            </div>
+                        `;
+                    }
+
+                    // Unified Pointer Handler (supports drag & drop for BOTH Product slots and Category Folder slots!)
+                    let pressTimer = null;
+                    let didLongPressOrDrag = false;
+                    let isDragging = false;
+                    let startX = 0, startY = 0;
+                    let ghostEl = null;
+                    let currentDropEl = null;
+
+                    const cleanupDrag = () => {
+                        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+                        if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+                        if (currentDropEl) { currentDropEl.classList.remove("slot-drop-target"); currentDropEl = null; }
+                        card.classList.remove("slot-dragging-source");
+                        window.removeEventListener("pointermove", onPointerMove);
+                        window.removeEventListener("pointerup", onPointerUp);
+                        window.removeEventListener("pointercancel", onPointerCancel);
+                    };
+
+                    const beginDragVisual = (clientX, clientY) => {
+                        if (isDragging) return;
+                        isDragging = true;
+                        didLongPressOrDrag = true;
+                        const rect = card.getBoundingClientRect();
+                        ghostEl = document.createElement("div");
+                        ghostEl.className = "slot-drag-ghost";
+                        ghostEl.style.width = `${Math.max(84, Math.round(rect.width))}px`;
+                        ghostEl.style.height = `${Math.max(70, Math.round(rect.height))}px`;
+                        ghostEl.style.left = `${clientX - rect.width / 2}px`;
+                        ghostEl.style.top = `${clientY - rect.height / 2}px`;
+                        ghostEl.innerHTML = discObj
+                            ? `<div style="font-size:1rem;">🏷️</div><div class="product-title" style="font-size:0.78rem;font-weight:700;color:#9a3412;">${discObj.name}</div>`
+                            : (catObj
+                                ? `<div class="product-title" style="font-size:0.78rem;font-weight:700;">${catObj.name}</div>`
+                                : `<div class="product-title" style="font-size:0.78rem;font-weight:700;">${p.name}</div><div class="price" style="font-size:0.8rem;font-weight:800;color:#3b5bdb;">฿${Number(p.price || 0).toLocaleString()}</div>`);
+                        document.body.appendChild(ghostEl);
+                        card.classList.add("slot-dragging-source");
+                    };
+
+                    const findSlotAtPoint = (x, y) => {
+                        const direct = document.elementFromPoint(x, y)?.closest('#product-grid.custom-page-8x4 [data-slot-idx]');
+                        if (direct) return direct;
+                        const allSlots = grid.querySelectorAll('[data-slot-idx]');
+                        for (const s of allSlots) {
+                            const r = s.getBoundingClientRect();
+                            if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6) return s;
+                        }
+                        return null;
+                    };
+
+                    const onPointerMove = (ev) => {
+                        const dx = ev.clientX - startX;
+                        const dy = ev.clientY - startY;
+                        if (!isDragging && isCustomPageEditMode && Math.hypot(dx, dy) >= 8) {
+                            if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+                            beginDragVisual(ev.clientX, ev.clientY);
+                        }
+                        if (isDragging && ghostEl) {
+                            const gw = parseFloat(ghostEl.style.width) || 100;
+                            const gh = parseFloat(ghostEl.style.height) || 80;
+                            ghostEl.style.left = `${ev.clientX - gw / 2}px`;
+                            ghostEl.style.top = `${ev.clientY - gh / 2}px`;
+
+                            const hit = findSlotAtPoint(ev.clientX, ev.clientY);
+                            if (currentDropEl && currentDropEl !== hit) {
+                                currentDropEl.classList.remove("slot-drop-target");
+                            }
+                            currentDropEl = (hit && Number(hit.getAttribute("data-slot-idx")) !== slotIdx) ? hit : null;
+                            if (currentDropEl) currentDropEl.classList.add("slot-drop-target");
+                        }
+                    };
+
+                    const onPointerUp = (ev) => {
+                        const dropTarget = currentDropEl || (isDragging ? findSlotAtPoint(ev.clientX, ev.clientY) : null);
+                        const wasDragging = isDragging;
+                        cleanupDrag();
+                        isDragging = false;
+                        if (wasDragging && dropTarget) {
+                            const targetIdx = Number(dropTarget.getAttribute("data-slot-idx"));
+                            if (!isNaN(targetIdx) && targetIdx !== slotIdx) {
+                                store.swapCustomPageSlots(activeCustomPage.id, slotIdx, targetIdx);
+                                renderProductGrid();
+                                if (window.showToast) window.showToast(`ย้าย "${displayLabel}" ไปยังช่องใหม่เรียบร้อยแล้ว`, "success", 1400);
+                            }
+                        }
+                    };
+
+                    const onPointerCancel = () => {
+                        cleanupDrag();
+                        isDragging = false;
+                    };
+
+                    card.addEventListener("pointerdown", (ev) => {
+                        if (ev.button !== 0 && ev.pointerType === "mouse") return;
+                        didLongPressOrDrag = false;
+                        isDragging = false;
+                        startX = ev.clientX;
+                        startY = ev.clientY;
+                        window.addEventListener("pointermove", onPointerMove);
+                        window.addEventListener("pointerup", onPointerUp);
+                        window.addEventListener("pointercancel", onPointerCancel);
+
+                        if (isCustomPageEditMode) {
+                            pressTimer = setTimeout(() => {
+                                beginDragVisual(startX, startY);
+                            }, 180);
+                        } else {
+                            pressTimer = setTimeout(() => {
+                                didLongPressOrDrag = true;
+                                isCustomPageEditMode = true;
+                                document.getElementById("custom-page-edit-banner")?.classList.remove("hidden");
+                                grid.classList.add("is-custom-edit-mode");
+                                document.getElementById("btn-hold-order")?.classList.add("hidden");
+                                document.getElementById("btn-checkout")?.classList.add("hidden");
+                                document.getElementById("btn-exit-custom-page-edit")?.classList.remove("hidden");
+                                beginDragVisual(startX, startY);
+                                if (window.showToast) window.showToast("เข้าสู่โหมดจัดวางเมนู — ลากไปวางช่องที่ต้องการได้เลย", "info", 2200);
+                            }, 450);
+                        }
+                    });
+
+                    card.addEventListener("contextmenu", (ev) => {
+                        ev.preventDefault();
+                        cleanupDrag();
+                        if (!isCustomPageEditMode) setCustomPageEditMode(true);
+                        openCustomSlotPickerModal(activeCustomPage.id, slotIdx);
+                    });
+
+                    card.addEventListener("click", () => {
+                        if (didLongPressOrDrag) { didLongPressOrDrag = false; return; }
+                        if (isCustomPageEditMode) {
+                            openCustomSlotPickerModal(activeCustomPage.id, slotIdx);
+                            return;
+                        }
+                        if (discObj) {
+                            // Rule: % discount -> max 1 (tap same % again toggles off; tap different % replaces old %);
+                            // Fixed ฿ discount -> unlimited stacking with any other % or ฿ discounts!
+                            if (discObj.type === "percent") {
+                                const existingPct = (store.appliedDiscounts || []).find(d => d && d.type === "percent" && Number(d.value) === Number(discObj.value));
+                                if (existingPct) {
+                                    store.removeAppliedDiscount(existingPct.uid);
+                                    if (window.showToast) window.showToast(`ยกเลิกส่วนลด "${discObj.name}" แล้ว`, "info", 1500);
+                                } else {
+                                    store.setDiscount({ id: discObj.id, name: discObj.name, type: "percent", value: discObj.value });
+                                    if (window.showToast) window.showToast(`🏷️ ใช้ส่วนลด "${discObj.name}" (-${discObj.value}%) (จำกัดส่วนลด % ได้ 1 รายการ)`, "success", 1800);
+                                }
+                            } else {
+                                store.setDiscount({ id: discObj.id, name: discObj.name, type: "fixed", value: discObj.value });
+                                if (window.showToast) window.showToast(`🏷️ เพิ่มส่วนลด "${discObj.name}" (-฿${Number(discObj.value || 0).toLocaleString()}) เรียบร้อย`, "success", 1600);
+                            }
+                            return;
+                        }
+                        if (catObj) {
+                            // Drill down into this category's items with a Back button to return to the Custom Page!
+                            activeCustomPageCatDrill = { pageId: activeCustomPage.id, categoryId: catObj.id, categoryName: catObj.name };
+                            renderProductGrid();
+                            return;
+                        }
+                        if (p.isActive === false) {
+                            if (window.showToast) window.showToast(`สินค้า "${p.name}" ปิดการขายชั่วคราว`, "warning");
+                            return;
+                        }
+                        const optionGroups = store.getOptionGroupsForProduct(p);
+                        if (optionGroups && optionGroups.length > 0) {
+                            openSelectProductOptionsModal(p);
+                        } else {
+                            store.addToCart(p.id);
+                        }
+                    });
+                } else {
+                    card.className = "product-card empty-slot-card slot-card-empty";
+                    card.title = isCustomPageEditMode ? "คลิกเพื่อเพิ่มเมนูลงช่องนี้" : "กดค้างเพื่อเข้าสู่โหมดเพิ่มเมนู";
+                    card.innerHTML = `
+                        <div class="empty-slot-plus">+</div>
+                        <div class="empty-slot-hint">เพิ่มเมนู</div>
+                    `;
+                    // Normal Mode: empty slot is clean/blank, ONLY long-press enters Edit Mode!
+                    // Edit Mode: clicking any empty slot immediately opens Slot Product Picker!
+                    let pressTimer = null;
+                    let didLongPress = false;
+                    card.addEventListener("pointerdown", () => {
+                        if (isCustomPageEditMode) return;
+                        didLongPress = false;
+                        pressTimer = setTimeout(() => {
+                            didLongPress = true;
+                            setCustomPageEditMode(true);
+                            if (window.showToast) window.showToast("เข้าสู่โหมดจัดวางเมนู (8×4 = 32 ช่อง) — คลิกช่องว่างเพื่อเพิ่มเมนูได้เลย", "info", 2400);
+                        }, 450);
+                    });
+                    const clearT = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+                    card.addEventListener("pointerup", clearT);
+                    card.addEventListener("pointerleave", clearT);
+                    card.addEventListener("pointercancel", clearT);
+                    card.addEventListener("contextmenu", (ev) => {
+                        ev.preventDefault();
+                        clearT();
+                        if (!isCustomPageEditMode) setCustomPageEditMode(true);
+                        openCustomSlotPickerModal(activeCustomPage.id, slotIdx);
+                    });
+                    card.addEventListener("click", () => {
+                        if (didLongPress) { didLongPress = false; return; }
+                        if (isCustomPageEditMode) {
+                            openCustomSlotPickerModal(activeCustomPage.id, slotIdx);
+                        }
+                    });
+                }
+
+                grid.appendChild(card);
+            }
+            refreshIcons();
+            return;
+        }
+
+        // MODE B: CATEGORY DRILL-DOWN FROM CUSTOM PAGE, OR "ทั้งหมด", OR SEARCH MODE
+        grid.classList.remove("custom-page-8x4", "is-custom-edit-mode");
+        document.getElementById("custom-page-edit-banner")?.classList.add("hidden");
+
+        const isDrillMode = Boolean(!searchQuery && activeCustomPage && activeCustomPageCatDrill && activeCustomPageCatDrill.pageId === activeCustomPage.id);
+        const drillBar = document.getElementById("custom-page-cat-drill-bar");
+        if (drillBar) {
+            drillBar.classList.toggle("hidden", !isDrillMode);
+            if (isDrillMode) {
+                const backLbl = document.getElementById("lbl-back-from-cat-drill");
+                const titleLbl = document.getElementById("lbl-active-cat-drill-title");
+                if (backLbl) backLbl.textContent = `กลับไป "${activeCustomPage.name}"`;
+                if (titleLbl) titleLbl.textContent = `📁 ${activeCustomPageCatDrill.categoryName}`;
+            }
+        }
+
+        const effectiveCat = searchQuery
+            ? "cat_all"
+            : (isDrillMode ? activeCustomPageCatDrill.categoryId : (allProductsCatFilter || "cat_all"));
         const filtered = store.products.filter(p => {
-            const matchCat = (activeCategory === "cat_all") || (p.category === activeCategory);
-            const matchSearch = searchQuery === "" || 
-                p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+            const matchCat = (effectiveCat === "cat_all") || (p.category === effectiveCat);
+            const matchSearch = searchQuery === "" ||
+                p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (p.sku && p.sku.toLowerCase().includes(searchQuery.toLowerCase()));
             return matchCat && matchSearch;
         });
 
-        if (filtered.length === 0 && !isEditMode) {
-            grid.innerHTML = `<div class="text-muted text-center py-5 col-span-full">ไม่พบรายการสินค้าที่ค้นหา</div>`;
+        const drillCountBadge = document.getElementById("badge-active-cat-drill-count");
+        if (drillCountBadge && isDrillMode) drillCountBadge.textContent = `${filtered.length} เมนู`;
+        const countBadge = document.getElementById("all-products-count-badge");
+        if (countBadge) countBadge.textContent = `${filtered.length} รายการ`;
+
+        if (filtered.length === 0) {
+            grid.innerHTML = `<div class="text-muted text-center py-5 col-span-full" style="grid-column: 1 / -1;">ไม่พบรายการสินค้าที่ค้นหา</div>`;
             return;
         }
 
-        // Support large catalogs (200+ items like Bakery/Online menus) without silently hiding items
-        const displayProducts = filtered;
-
-        displayProducts.forEach(p => {
+        filtered.forEach(p => {
             const lowThreshold = p.lowStockThreshold !== undefined ? Number(p.lowStockThreshold) : 5;
             const isInactive = p.isActive === false;
             const isUnlimited = Boolean(p.unlimitedStock) || p.trackStock === false;
@@ -817,8 +1448,11 @@ document.addEventListener("DOMContentLoaded", () => {
             grid.appendChild(card);
         });
         refreshIcons();
+        return;
 
-        // Fill up remaining slots to guarantee 40 total slots ONLY WHEN IN EDIT MODE
+        // Legacy placeholder below unused
+        const isEditMode = false;
+        const displayProducts = filtered;
         if (isEditMode) {
             const TOTAL_GRID_SLOTS = 40;
             const emptySlotsCount = Math.max(0, TOTAL_GRID_SLOTS - displayProducts.length);
@@ -921,7 +1555,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (itemCountBadge) itemCountBadge.textContent = `${totals.totalItemCount} ชิ้น`;
 
-        if (store.cart.length === 0) {
+        const appliedDiscounts = Array.isArray(store.appliedDiscounts) ? store.appliedDiscounts : [];
+
+        if (store.cart.length === 0 && appliedDiscounts.length === 0) {
             cartList.innerHTML = `
                 <div class="text-muted text-center py-5">
                     <i data-lucide="shopping-cart" style="width: 48px; height: 48px; opacity: 0.3; margin-bottom: 0.5rem;"></i>
@@ -952,6 +1588,22 @@ document.addEventListener("DOMContentLoaded", () => {
                         `</div>`;
                 }
 
+                const reqPts = Number(store.loyaltySettings.redeemPoints || 10);
+                const maxRedeemVal = Number(store.loyaltySettings.redeemDiscount || 70);
+                const canRedeemMember = Boolean(store.cartMember && Number(store.cartMember.points || 0) >= reqPts);
+                const isThisItemRedeemed = Boolean(store.isRedeemingPoints && store.redeemedCartItemId === itemId);
+                const appliedRedeemAmt = isThisItemRedeemed ? Math.min(maxRedeemVal, itemTotal) : 0;
+
+                const memberItemRedeemHtml = canRedeemMember ? `
+                    <div class="cart-item-redeem-row">
+                        <button type="button" class="btn-item-redeem-pts ${isThisItemRedeemed ? 'active' : ''}" data-id="${itemId}">
+                            ${isThisItemRedeemed
+                                ? `✅ ใช้ ${reqPts} แต้มลดเมนูนี้แล้ว (-฿${appliedRedeemAmt.toLocaleString()}) · ยกเลิก`
+                                : `🎁 ใช้ ${reqPts} แต้มลดเมนูนี้ (-฿${Math.min(maxRedeemVal, itemTotal).toLocaleString()})`}
+                        </button>
+                    </div>
+                ` : "";
+
                 el.innerHTML = `
                     <div class="cart-item-top-row">
                         <div class="cart-item-title-trigger" title="คลิกเพื่อแก้ไขตัวเลือกสินค้า">
@@ -981,7 +1633,15 @@ document.addEventListener("DOMContentLoaded", () => {
                             <button class="qty-btn btn-plus" data-id="${itemId}">+</button>
                         </div>
                     </div>
+                    ${memberItemRedeemHtml}
                 `;
+
+                el.querySelector(".btn-item-redeem-pts")?.addEventListener("click", (ev) => {
+                    ev.stopPropagation();
+                    store.toggleRedeemOnCartItem(itemId);
+                    renderCheckoutRedeemBox();
+                    updateCheckoutTotalsDisplay();
+                });
 
                 // Add click triggers to open options modal
                 el.querySelectorAll(".cart-item-title-trigger, .cart-item-options-trigger").forEach(trigger => {
@@ -1007,7 +1667,43 @@ document.addEventListener("DOMContentLoaded", () => {
                 cartList.appendChild(el);
             });
 
-            if (checkoutBtn) checkoutBtn.disabled = false;
+            // Render each applied discount as a full-size Cart Item card right inside #cart-items-list!
+            appliedDiscounts.forEach(d => {
+                if (!d) return;
+                const el = document.createElement("div");
+                el.className = "cart-item cart-discount-item";
+                const calcAmt = d.type === "percent"
+                    ? ((totals.subtotal * Number(d.value || 0)) / 100)
+                    : Number(d.value || 0);
+                const subLabel = d.type === "percent"
+                    ? `ส่วนลดเปอร์เซ็นต์ (-${d.value}%)`
+                    : `ส่วนลดจำนวนเงิน (-฿${Number(d.value || 0).toLocaleString()})`;
+                el.innerHTML = `
+                    <div class="cart-item-top-row">
+                        <div class="cart-discount-title">
+                            <span>🏷️ ${d.name || subLabel}</span>
+                        </div>
+                        <button type="button" class="btn-remove-discount-card" data-uid="${d.uid}" title="ยกเลิกส่วนลดนี้">
+                            ✕ ยกเลิก
+                        </button>
+                    </div>
+                    <div class="cart-item-bottom-row" style="margin-top: 6px;">
+                        <div class="cart-item-unit-price" style="color: #9a3412; font-weight: 600;">
+                            ${subLabel}
+                        </div>
+                        <div class="cart-item-price-large" style="color: #dc2626;">
+                            -฿${calcAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </div>
+                    </div>
+                `;
+                el.querySelector(".btn-remove-discount-card")?.addEventListener("click", (ev) => {
+                    ev.stopPropagation();
+                    store.removeAppliedDiscount(d.uid);
+                });
+                cartList.appendChild(el);
+            });
+
+            if (checkoutBtn) checkoutBtn.disabled = store.cart.length === 0;
         }
 
         // Summary Text Updates
@@ -1018,10 +1714,15 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("vat-rate-label").textContent = `${store.shopInfo.vatRate || 7}%`;
         document.getElementById("nav-shop-name").textContent = store.shopInfo.name || "Smart POS";
 
-        // Hide Discount and Tax rows when amount is 0
+        // Hide Discount and Tax rows when amount is 0 (discounts now render as full cards inside #cart-items-list!)
         const discRow = document.getElementById("summary-discount-row");
         if (discRow) {
             discRow.style.display = totals.discountAmount > 0 ? "flex" : "none";
+        }
+        const discChipsEl = document.getElementById("applied-discounts-chips");
+        if (discChipsEl) {
+            discChipsEl.classList.add("hidden");
+            discChipsEl.innerHTML = "";
         }
 
         const vatRow = document.getElementById("summary-vat-row");
@@ -1196,13 +1897,16 @@ document.addEventListener("DOMContentLoaded", () => {
         return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
     }
 
-    // Live Timer Interval to update visible timer badges every second
+    // Live Timer Interval (only queries DOM when Held Bills panel or Detail Modal is actually visible!)
     setInterval(() => {
-        // Update Grid timers
-        document.querySelectorAll(".held-elapsed-timer[data-timestamp]").forEach(el => {
-            const ts = el.getAttribute("data-timestamp");
-            el.innerHTML = `⏱️ ${formatElapsedTime(ts)}`;
-        });
+        const heldPanel = document.getElementById("panel-held-bills");
+        const isHeldPanelVisible = heldPanel && !heldPanel.classList.contains("hidden");
+        if (isHeldPanelVisible) {
+            document.querySelectorAll(".held-elapsed-timer[data-timestamp]").forEach(el => {
+                const ts = el.getAttribute("data-timestamp");
+                el.textContent = `⏱️ ${formatElapsedTime(ts)}`;
+            });
+        }
         
         // Update Detail Modal timer if open
         if (activeDetailSlotId && heldDetailModal && !heldDetailModal.classList.contains("hidden")) {
@@ -1464,13 +2168,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btn-apply-discount")?.addEventListener("click", () => {
         const valInput = document.getElementById("discount-value-input");
         const val = parseFloat(valInput.value) || 0;
-        store.discount = { type: activeDiscountType, value: val };
+        if (val > 0) {
+            store.setDiscount({ type: activeDiscountType, value: val });
+        }
         discountModal.classList.add("hidden");
         renderCart();
     });
 
     document.getElementById("btn-remove-discount")?.addEventListener("click", () => {
-        store.discount = { type: "percent", value: 0 };
+        store.clearAllDiscounts();
         document.getElementById("discount-value-input").value = "";
         discountModal.classList.add("hidden");
         renderCart();
@@ -5054,8 +5760,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Real-Time Pull Helper (reused by manual Pull button + Real-Time 20s poller + window focus)
     let _isPullingCatalog = false;
+    let _catalogPullBackoffUntil = 0;
     async function pullCatalogFromGoogleSheets(isManual = false) {
         if (_isPullingCatalog) return;
+        if (!isManual && Date.now() < _catalogPullBackoffUntil) return;
         if (!window.posGoogleSync || !window.posGoogleSync.isConfigured() || typeof window.posGoogleSync.fetchProducts !== "function") {
             if (isManual) alert("กรุณาใส่ Google Apps Script Web App URL ก่อนทำการ Pull");
             return;
@@ -5063,6 +5771,7 @@ document.addEventListener("DOMContentLoaded", () => {
         _isPullingCatalog = true;
         try {
             const res = await window.posGoogleSync.fetchProducts();
+            _catalogPullBackoffUntil = 0;
             if (res && res.status === "success" && Array.isArray(res.products) && res.products.length > 0) {
                 const applied = store.applyRemoteProducts(res.products);
                 if (applied.changed) {
@@ -5081,7 +5790,9 @@ document.addEventListener("DOMContentLoaded", () => {
             if (isManual) {
                 alert(`❌ ดึงข้อมูลไม่สำเร็จ: ${err.message}`);
             } else {
-                console.warn("[RealtimeCatalogSync] Background pull skipped:", err.message || err);
+                // Back off for 5 minutes if GAS hasn't been redeployed with FETCH_PRODUCTS yet (prevents console/network spam)
+                _catalogPullBackoffUntil = Date.now() + (5 * 60 * 1000);
+                console.warn("[RealtimeCatalogSync] Background pull paused 5m:", err.message || err);
             }
         } finally {
             _isPullingCatalog = false;
@@ -5144,9 +5855,263 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     })();
 
+    // Open Discount Modal (also renders quick preset pills from Tab 3: ส่วนลด)
+    function renderQuickDiscountPresetsInModal() {
+        const wrap = document.getElementById("discount-presets-quick-list");
+        if (!wrap) return;
+        const activePresets = (store.getDiscountPresets ? store.getDiscountPresets() : []).filter(d => d && d.enabled !== false);
+        if (activePresets.length === 0) {
+            wrap.innerHTML = "";
+            return;
+        }
+        wrap.innerHTML = `
+            <div class="text-xs font-semibold text-muted" style="margin-bottom: 6px;">เลือกส่วนลดที่ตั้งไว้:</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                ${activePresets.map(d => `
+                    <button type="button" class="btn btn-outline-primary btn-xs btn-apply-disc-preset" data-type="${d.type}" data-value="${d.value}" style="border-radius: 999px; padding: 4px 10px; font-weight: 700;">
+                        🏷️ ${d.name} (${d.type === 'percent' ? `${d.value}%` : `฿${d.value}`})
+                    </button>
+                `).join("")}
+            </div>
+        `;
+        wrap.querySelectorAll(".btn-apply-disc-preset").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const t = btn.getAttribute("data-type") || "percent";
+                const v = parseFloat(btn.getAttribute("data-value")) || 0;
+                const label = (btn.textContent || "").replace(/🏷️\s*/, "").trim();
+                store.setDiscount({ type: t, value: v, name: label });
+                document.getElementById("modal-discount")?.classList.add("hidden");
+                if (window.showToast) window.showToast(`ใช้ส่วนลด ${t === 'percent' ? v + '%' : '฿' + v} เรียบร้อยแล้ว`, "success", 1600);
+            });
+        });
+    }
+
     // ----------------------------------------------------------------------
-    // 8. SETTINGS VIEW CONTROLLER
+    // INVENTORY 3 SUB-TABS: (1) PRODUCTS, (2) CATEGORIES (COLOR/IMG), (3) DISCOUNTS
     // ----------------------------------------------------------------------
+    document.querySelectorAll(".inv-subtab-btn[data-inv-subtab]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("data-inv-subtab");
+            document.querySelectorAll(".inv-subtab-btn").forEach(b => b.classList.toggle("active", b === btn));
+            document.querySelectorAll(".inv-subtab-pane").forEach(p => p.classList.toggle("hidden", p.id !== targetId));
+            if (targetId === "inv-subtab-categories") renderCategoryManager();
+            if (targetId === "inv-subtab-discounts") renderDiscountPresetsManager();
+            refreshIcons();
+        });
+    });
+
+    let pendingCatEditImage = "";
+    let pendingCatEditColor = "";
+
+    function renderCategoryManager() {
+        const tbody = document.getElementById("inventory-categories-table");
+        if (!tbody) return;
+        const cats = (store.categories || []).filter(c => c && c.id !== "cat_all");
+        if (cats.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-4">ยังไม่มีหมวดหมู่สินค้า</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = cats.map(c => {
+            const cnt = (store.products || []).filter(p => p.category === c.id).length;
+            const previewHtml = c.image
+                ? `<img src="${c.image}" alt="${c.name}" style="width:44px;height:44px;border-radius:8px;object-fit:cover;border:1.5px solid ${c.color || '#cbd5e1'};">`
+                : `<div style="width:44px;height:44px;border-radius:8px;background:${c.color || '#eef4ff'};border:1.5px solid ${c.color || '#93b4ff'};display:flex;align-items:center;justify-content:center;font-size:0.75rem;font-weight:700;color:${c.color ? '#fff' : '#364fc7'};">${c.name.slice(0,2)}</div>`;
+            return `
+                <tr>
+                    <td>${previewHtml}</td>
+                    <td><strong>${c.name}</strong>${c.color ? ` <span class="badge" style="background:${c.color};color:#fff;font-size:0.68rem;margin-left:6px;">${c.color}</span>` : ''}</td>
+                    <td style="text-align:center;"><strong>${cnt}</strong> เมนู</td>
+                    <td style="text-align:right; white-space:nowrap;">
+                        <button type="button" class="btn btn-secondary btn-xs btn-edit-cat-item" data-id="${c.id}" style="margin-right:4px;"><i data-lucide="pencil"></i> แก้ไข</button>
+                        <button type="button" class="btn btn-danger btn-xs btn-del-cat-item" data-id="${c.id}"><i data-lucide="trash-2"></i></button>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+
+        tbody.querySelectorAll(".btn-edit-cat-item").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const cat = (store.categories || []).find(c => c.id === btn.getAttribute("data-id"));
+                if (cat) openCategoryEditorModal(cat);
+            });
+        });
+        tbody.querySelectorAll(".btn-del-cat-item").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const cat = (store.categories || []).find(c => c.id === btn.getAttribute("data-id"));
+                if (cat && confirm(`ต้องการลบหมวดหมู่ "${cat.name}" ใช่หรือไม่? (สินค้าในหมวดจะย้ายไป "ไม่ระบุหมวดหมู่")`)) {
+                    store.deleteCategory(cat.id);
+                    renderCategoryManager();
+                    renderAllViews();
+                }
+            });
+        });
+        refreshIcons();
+    }
+
+    function openCategoryEditorModal(cat = null) {
+        const modal = document.getElementById("modal-category-editor");
+        if (!modal) return;
+        document.getElementById("modal-category-editor-title").innerHTML = `<i data-lucide="folder"></i> ${cat ? 'แก้ไขหมวดหมู่สินค้า' : 'เพิ่มหมวดหมู่สินค้าใหม่'}`;
+        document.getElementById("cat-edit-id").value = cat ? cat.id : "";
+        document.getElementById("cat-edit-name").value = cat ? (cat.name || "") : "";
+        pendingCatEditColor = cat ? (cat.color || "") : "";
+        pendingCatEditImage = cat ? (cat.image || "") : "";
+        const colorInp = document.getElementById("cat-edit-color");
+        if (colorInp) colorInp.value = pendingCatEditColor || "#eef4ff";
+        updateCatColorSwatchUI();
+        updateCatImagePreviewUI();
+        modal.classList.remove("hidden");
+        refreshIcons();
+    }
+
+    function updateCatColorSwatchUI() {
+        document.querySelectorAll("#cat-color-swatches .cat-swatch-btn").forEach(btn => {
+            btn.classList.toggle("active", (btn.getAttribute("data-color") || "") === pendingCatEditColor);
+        });
+    }
+
+    function updateCatImagePreviewUI() {
+        const box = document.getElementById("cat-edit-image-preview");
+        const rmBtn = document.getElementById("btn-cat-remove-image");
+        if (!box) return;
+        if (pendingCatEditImage) {
+            box.innerHTML = `<img src="${pendingCatEditImage}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">`;
+            if (rmBtn) rmBtn.classList.remove("hidden");
+        } else {
+            box.innerHTML = `<i data-lucide="image" style="width:24px;height:24px;opacity:0.45;"></i>`;
+            if (rmBtn) rmBtn.classList.add("hidden");
+            refreshIcons();
+        }
+    }
+
+    document.getElementById("btn-add-category-item")?.addEventListener("click", () => openCategoryEditorModal(null));
+    document.querySelectorAll("#cat-color-swatches .cat-swatch-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+            pendingCatEditColor = btn.getAttribute("data-color") || "";
+            const colorInp = document.getElementById("cat-edit-color");
+            if (colorInp && pendingCatEditColor) colorInp.value = pendingCatEditColor;
+            updateCatColorSwatchUI();
+        });
+    });
+    document.getElementById("cat-edit-color")?.addEventListener("input", (e) => {
+        pendingCatEditColor = e.target.value || "";
+        updateCatColorSwatchUI();
+    });
+    document.getElementById("btn-cat-clear-color")?.addEventListener("click", () => {
+        pendingCatEditColor = "";
+        updateCatColorSwatchUI();
+    });
+    document.getElementById("btn-cat-remove-image")?.addEventListener("click", () => {
+        pendingCatEditImage = "";
+        const inp = document.getElementById("cat-edit-image-input");
+        if (inp) inp.value = "";
+        updateCatImagePreviewUI();
+    });
+    document.getElementById("cat-edit-image-input")?.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+                const maxDim = 360;
+                let w = img.width, h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                    else { w = Math.round(w * maxDim / h); h = maxDim; }
+                }
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                c.getContext("2d").drawImage(img, 0, 0, w, h);
+                pendingCatEditImage = c.toDataURL("image/jpeg", 0.82);
+                updateCatImagePreviewUI();
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+    document.getElementById("form-category-save")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const id = document.getElementById("cat-edit-id").value;
+        const name = document.getElementById("cat-edit-name").value.trim();
+        if (!name) return;
+        store.saveCategory({ id: id || null, name, color: pendingCatEditColor, image: pendingCatEditImage });
+        document.getElementById("modal-category-editor")?.classList.add("hidden");
+        renderCategoryManager();
+        renderAllViews();
+        if (window.showToast) window.showToast(`บันทึกหมวดหมู่ "${name}" เรียบร้อยแล้ว`, "success", 1800);
+    });
+
+    function renderDiscountPresetsManager() {
+        const tbody = document.getElementById("inventory-discounts-table");
+        if (!tbody) return;
+        const list = store.getDiscountPresets ? store.getDiscountPresets() : [];
+        if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">ยังไม่มีรายการส่วนลด — กดปุ่ม "+ เพิ่มส่วนลดใหม่" ด้านบน</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = list.map(d => `
+            <tr>
+                <td><strong>${d.name}</strong></td>
+                <td style="text-align:center;"><span class="badge badge-secondary">${d.type === 'percent' ? 'เปอร์เซ็นต์ (%)' : 'จำนวนเงิน (฿)'}</span></td>
+                <td style="text-align:right; font-weight:800; color:var(--primary); font-variant-numeric:tabular-nums;">${d.type === 'percent' ? `${d.value}%` : `฿${Number(d.value || 0).toLocaleString()}`}</td>
+                <td style="text-align:center;"><span class="badge ${d.enabled !== false ? 'badge-success' : 'badge-secondary'}">${d.enabled !== false ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td>
+                <td style="text-align:right; white-space:nowrap;">
+                    <button type="button" class="btn btn-secondary btn-xs btn-edit-disc-preset" data-id="${d.id}" style="margin-right:4px;"><i data-lucide="pencil"></i> แก้ไข</button>
+                    <button type="button" class="btn btn-danger btn-xs btn-del-disc-preset" data-id="${d.id}"><i data-lucide="trash-2"></i></button>
+                </td>
+            </tr>
+        `).join("");
+        tbody.querySelectorAll(".btn-edit-disc-preset").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const item = store.getDiscountPresets().find(d => d.id === btn.getAttribute("data-id"));
+                if (item) openDiscountPresetEditorModal(item);
+            });
+        });
+        tbody.querySelectorAll(".btn-del-disc-preset").forEach(btn => {
+            btn.addEventListener("click", () => {
+                const item = store.getDiscountPresets().find(d => d.id === btn.getAttribute("data-id"));
+                if (item && confirm(`ต้องการลบส่วนลด "${item.name}" ใช่หรือไม่?`)) {
+                    store.deleteDiscountPreset(item.id);
+                    renderDiscountPresetsManager();
+                }
+            });
+        });
+        refreshIcons();
+    }
+
+    function openDiscountPresetEditorModal(item = null) {
+        const modal = document.getElementById("modal-discount-preset-editor");
+        if (!modal) return;
+        document.getElementById("modal-discount-preset-title").innerHTML = `<i data-lucide="percent"></i> ${item ? 'แก้ไขส่วนลด' : 'เพิ่มส่วนลดใหม่'}`;
+        document.getElementById("disc-preset-id").value = item ? item.id : "";
+        document.getElementById("disc-preset-name").value = item ? (item.name || "") : "";
+        document.getElementById("disc-preset-type").value = item ? (item.type || "percent") : "percent";
+        document.getElementById("disc-preset-value").value = item ? (item.value ?? "") : "";
+        document.getElementById("disc-preset-active").checked = item ? (item.enabled !== false) : true;
+        modal.classList.remove("hidden");
+        refreshIcons();
+    }
+
+    document.getElementById("btn-add-discount-preset")?.addEventListener("click", () => openDiscountPresetEditorModal(null));
+    document.getElementById("form-discount-preset-save")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const id = document.getElementById("disc-preset-id").value;
+        const name = document.getElementById("disc-preset-name").value.trim();
+        const type = document.getElementById("disc-preset-type").value;
+        const value = parseFloat(document.getElementById("disc-preset-value").value) || 0;
+        const enabled = document.getElementById("disc-preset-active").checked;
+        if (!name) return;
+        store.saveDiscountPreset({ id: id || null, name, type, value, enabled });
+        document.getElementById("modal-discount-preset-editor")?.classList.add("hidden");
+        renderDiscountPresetsManager();
+        if (window.showToast) window.showToast(`บันทึกส่วนลด "${name}" เรียบร้อยแล้ว`, "success", 1800);
+    });
+
+    // Trigger quick preset list whenever cashier clicks "แก้ไข" discount button
+    document.getElementById("btn-discount-modal")?.addEventListener("click", renderQuickDiscountPresetsInModal);
+
+    // Trigger modal-discount open handler below
     // ----------------------------------------------------------------------
     // 8. SETTINGS VIEW & SIDEBAR CONTROLLER
     // ----------------------------------------------------------------------
@@ -6925,11 +7890,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const drawerTotalEl = document.getElementById("cash-in-drawer-total");
         if (drawerTotalEl) drawerTotalEl.textContent = `฿${totalCashInDrawer.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
 
-        const floatInitial = store.shopInfo.cashFloatInitial || 0;
+        const hiddenFloatEl = document.getElementById("cash-float-initial");
+        const activeShiftInfo = JSON.parse(localStorage.getItem("NIMBUS_ACTIVE_SHIFT") || "null");
+        const floatFromDom = hiddenFloatEl && hiddenFloatEl.value !== "" ? parseFloat(hiddenFloatEl.value) : NaN;
+        const floatInitial = !isNaN(floatFromDom)
+            ? floatFromDom
+            : Number((activeShiftInfo && activeShiftInfo.startingFloat !== undefined ? activeShiftInfo.startingFloat : store.shopInfo.cashFloatInitial) || 0);
         const displayFloatEl = document.getElementById("settle-display-cash-float");
         if (displayFloatEl) displayFloatEl.textContent = `฿${floatInitial.toLocaleString(undefined, {minimumFractionDigits: 2})}`;
-        const hiddenFloatEl = document.getElementById("cash-float-initial");
-        if (hiddenFloatEl) hiddenFloatEl.value = floatInitial;
+        if (hiddenFloatEl && hiddenFloatEl.value === "") hiddenFloatEl.value = floatInitial;
 
         const actualPromptPay = parseFloat(document.getElementById("count-promptpay-actual")?.value) || 0;
 
@@ -6965,6 +7934,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const posTotalRevenue = todayOrders.reduce((sum, o) => sum + (o.totals?.grandTotal || 0), 0);
         const posCashRevenue = todayOrders.filter(o => o.payment?.method === "cash").reduce((sum, o) => sum + (o.totals?.grandTotal || 0), 0);
         const posPromptPayRevenue = todayOrders.filter(o => o.payment?.method === "promptpay").reduce((sum, o) => sum + (o.totals?.grandTotal || 0), 0);
+        const posOtherRevenue = Math.max(0, posTotalRevenue - posCashRevenue - posPromptPayRevenue);
 
         let transferOver = parseFloat(document.getElementById("input-transfer-over")?.value) || 0;
         let transferShort = parseFloat(document.getElementById("input-transfer-short")?.value) || 0;
@@ -6974,13 +7944,15 @@ document.addEventListener("DOMContentLoaded", () => {
             openRefundPromptModal(posPromptPayRevenue, actualPromptPay);
         }
 
-        const rule1Pass = Math.abs((posCashRevenue + posPromptPayRevenue + totalOnlineSales) - posTotalRevenue) <= 0.5;
-        const rule2Pass = Math.abs((totalCashInDrawer + totalExpenses) - posCashRevenue) <= 0.5;
+        // Net cash from sales = Cash counted in drawer MINUS Starting Shift Float
+        const netCashFromSales = totalCashInDrawer - floatInitial;
+        const rule1Pass = Math.abs((posCashRevenue + posPromptPayRevenue + posOtherRevenue) - posTotalRevenue) <= 0.5;
+        const rule2Pass = Math.abs((netCashFromSales + totalExpenses) - posCashRevenue) <= 0.5;
         const rule3Pass = Math.abs(posPromptPayRevenue - (actualPromptPay - transferOver + transferShort)) <= 0.5;
 
-        updateRuleStatusBadge("rule-status-1", rule1Pass, `1. ยอดขายรวม: (เงินสด ฿${posCashRevenue.toLocaleString()} + โอน ฿${posPromptPayRevenue.toLocaleString()} + ออนไลน์ ฿${totalOnlineSales.toLocaleString()}) = ฿${posTotalRevenue.toLocaleString()}`);
-        updateRuleStatusBadge("rule-status-2", rule2Pass, `2. ยอดเงินสด: (เงินสดในถาด ฿${totalCashInDrawer.toLocaleString()} + ค่าใช้จ่าย ฿${totalExpenses.toLocaleString()}) = ฿${posCashRevenue.toLocaleString()}`);
-        updateRuleStatusBadge("rule-status-3", rule3Pass, `3. ยอดเงินโอน: ยอดขายโอน POS (฿${posPromptPayRevenue.toLocaleString()}) = (นับได้ ฿${actualPromptPay.toLocaleString()} - เกิน ฿${transferOver.toLocaleString()} + ขาด ฿${transferShort.toLocaleString()})`);
+        updateRuleStatusBadge("rule-status-1", rule1Pass, `1. ยอดขายรวม POS: (เงินสด ฿${posCashRevenue.toLocaleString()} + โอน ฿${posPromptPayRevenue.toLocaleString()} + อื่นๆ/ออนไลน์ ฿${posOtherRevenue.toLocaleString()}) = ฿${posTotalRevenue.toLocaleString()} | ยอดออนไลน์เสริม ฿${totalOnlineSales.toLocaleString()}`);
+        updateRuleStatusBadge("rule-status-2", rule2Pass, `2. ยอดเงินสดสุทธิ: (ในถาด ฿${totalCashInDrawer.toLocaleString()} - เงินทอนตั้งต้น ฿${floatInitial.toLocaleString()} + ค่าใช้จ่าย ฿${totalExpenses.toLocaleString()}) = ฿${(netCashFromSales + totalExpenses).toLocaleString()} ↔ POS ฿${posCashRevenue.toLocaleString()}`);
+        updateRuleStatusBadge("rule-status-3", rule3Pass, `3. ยอดเงินโอน: ยอดโอน POS (฿${posPromptPayRevenue.toLocaleString()}) ↔ นับได้จริง ฿${actualPromptPay.toLocaleString()} (เกิน ฿${transferOver.toLocaleString()} / ขาด ฿${transferShort.toLocaleString()})`);
 
         const alertBanner = document.getElementById("settlement-discrepancy-alert");
         const errorList = document.getElementById("discrepancy-list-errors");
@@ -6988,25 +7960,29 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const errors = [];
         if (!rule1Pass) {
-            errors.push(`ยอดขายรวมไม่ตรงกัน: (เงินสด ฿${posCashRevenue.toFixed(2)} + โอน ฿${posPromptPayRevenue.toFixed(2)} + ออนไลน์ ฿${totalOnlineSales.toFixed(2)}) != ยอดรวม POS ฿${posTotalRevenue.toFixed(2)}`);
+            errors.push(`ยอดขายรวมไม่ตรงกัน: POS รวม ฿${posTotalRevenue.toFixed(2)}`);
         }
         if (!rule2Pass) {
-            const diff = (totalCashInDrawer + totalExpenses) - posCashRevenue;
-            errors.push(`ยอดเงินสดในถาดไม่ตรงกับ POS: เงินสดในถาด (฿${totalCashInDrawer.toFixed(2)}) + ค่าใช้จ่าย (฿${totalExpenses.toFixed(2)}) ต่างจากยอดขายเงินสด POS (฿${posCashRevenue.toFixed(2)}) อยู่ ${diff > 0 ? 'เกิน' : 'ขาด'} ฿${Math.abs(diff).toFixed(2)}`);
+            const diff = (netCashFromSales + totalExpenses) - posCashRevenue;
+            errors.push(`ยอดเงินสดต่างจาก POS: เงินสดสุทธิ (฿${netCashFromSales.toFixed(2)}) + ค่าใช้จ่าย (฿${totalExpenses.toFixed(2)}) ต่างจากยอดขายเงินสด POS (฿${posCashRevenue.toFixed(2)}) อยู่ ${diff > 0 ? 'เกิน' : 'ขาด'} ฿${Math.abs(diff).toFixed(2)}`);
         }
         if (!rule3Pass) {
-            const diff = actualPromptPay - posPromptPayRevenue;
-            errors.push(`ยอดเงินโอนไม่ตรงกับ POS: เงินโอนนับจริง (฿${actualPromptPay.toFixed(2)}) ต่างจากยอดโอน POS (฿${posPromptPayRevenue.toFixed(2)}) อยู่ ${diff > 0 ? 'เกิน' : 'ขาด'} ฿${Math.abs(diff).toFixed(2)}`);
+            const diff = (actualPromptPay - transferOver + transferShort) - posPromptPayRevenue;
+            errors.push(`ยอดเงินโอนต่างจาก POS: เงินโอนปรับปรุงแล้วต่างจากยอดโอน POS (฿${posPromptPayRevenue.toFixed(2)}) อยู่ ${diff > 0 ? 'เกิน' : 'ขาด'} ฿${Math.abs(diff).toFixed(2)}`);
         }
 
         if (errors.length > 0) {
             if (alertBanner) alertBanner.classList.remove("hidden");
             if (errorList) errorList.innerHTML = errors.map(e => `<li>⚠️ ${e}</li>`).join("");
-            if (saveBtn) saveBtn.disabled = true;
         } else {
             if (alertBanner) alertBanner.classList.add("hidden");
             if (errorList) errorList.innerHTML = "";
-            if (saveBtn) saveBtn.disabled = false;
+        }
+        // Always keep Save button clickable so cashier can close shift even with a known over/short variance (asks confirmation!)
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.dataset.hasDiscrepancy = errors.length > 0 ? "1" : "0";
+            saveBtn.dataset.discrepancySummary = errors.join("\n");
         }
     }
 
@@ -7186,7 +8162,75 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    // Shift Status Badge Click -> Open New Shift (with Starting Float) or Jump to Daily Settlement
+    function updateShiftBadgeUI() {
+        const badge = document.getElementById("shift-status");
+        if (!badge) return;
+        const shiftInfo = JSON.parse(localStorage.getItem("NIMBUS_ACTIVE_SHIFT") || "null");
+        if (shiftInfo && shiftInfo.isOpen === false) {
+            badge.className = "badge badge-secondary";
+            badge.innerHTML = `<i data-lucide="lock"></i> ปิดกะแล้ว (คลิกเปิดกะใหม่)`;
+        } else {
+            const floatVal = shiftInfo && shiftInfo.startingFloat !== undefined ? Number(shiftInfo.startingFloat) : 0;
+            badge.className = "badge badge-success";
+            badge.innerHTML = `<i data-lucide="circle-dot"></i> เปิดกะขาย${floatVal > 0 ? ` (ทอน ฿${floatVal.toLocaleString()})` : ''}`;
+        }
+        refreshIcons();
+    }
+    updateShiftBadgeUI();
+
+    document.getElementById("shift-status")?.addEventListener("click", () => {
+        const shiftInfo = JSON.parse(localStorage.getItem("NIMBUS_ACTIVE_SHIFT") || "null");
+        if (shiftInfo && shiftInfo.isOpen === false) {
+            const floatStr = prompt("เปิดกะขายใหม่ — กรุณาระบุยอดเงินทอนตั้งต้นในลิ้นชัก (บาท):", String(shiftInfo.startingFloat || 1000));
+            if (floatStr === null) return;
+            const startingFloat = Math.max(0, parseFloat(floatStr.replace(/,/g, "")) || 0);
+            if (!store.shopInfo) store.shopInfo = {};
+            store.shopInfo.cashFloatInitial = startingFloat;
+            store.save();
+            localStorage.setItem("NIMBUS_ACTIVE_SHIFT", JSON.stringify({
+                isOpen: true,
+                openedAt: new Date().toISOString(),
+                startingFloat
+            }));
+            const floatInp = document.getElementById("cash-float-initial");
+            if (floatInp) floatInp.value = startingFloat;
+            updateShiftBadgeUI();
+            if (window.showToast) window.showToast(`✅ เปิดกะขายใหม่เรียบร้อย (เงินทอนตั้งต้น ฿${startingFloat.toLocaleString()})`, "success", 2500);
+        } else {
+            const floatStr = prompt("ตั้งค่าเงินทอนตั้งต้นเปิดกะ (บาท) — หรือกดยกเลิกเพื่อไปหน้าปิดยอดรายวัน:", String((shiftInfo && shiftInfo.startingFloat) || document.getElementById("cash-float-initial")?.value || 0));
+            if (floatStr !== null) {
+                const startingFloat = Math.max(0, parseFloat(floatStr.replace(/,/g, "")) || 0);
+                if (!store.shopInfo) store.shopInfo = {};
+                store.shopInfo.cashFloatInitial = startingFloat;
+                store.save();
+                localStorage.setItem("NIMBUS_ACTIVE_SHIFT", JSON.stringify({
+                    isOpen: true,
+                    openedAt: (shiftInfo && shiftInfo.openedAt) || new Date().toISOString(),
+                    startingFloat
+                }));
+                const floatInp = document.getElementById("cash-float-initial");
+                if (floatInp) floatInp.value = startingFloat;
+                updateShiftBadgeUI();
+                updateSettlementCalculations();
+                if (window.showToast) window.showToast(`อัปเดตเงินทอนตั้งต้นเปิดกะเป็น ฿${startingFloat.toLocaleString()} แล้ว`, "success", 2200);
+            }
+        }
+    });
+
     document.getElementById("btn-save-settlement")?.addEventListener("click", async () => {
+        const saveBtn = document.getElementById("btn-save-settlement");
+        if (saveBtn && saveBtn.dataset.hasDiscrepancy === "1") {
+            const okForce = confirm(`⚠️ พบยอดต่างจากระบบ POS:\n${saveBtn.dataset.discrepancySummary || ""}\n\nต้องการยืนยันปิดกะและบันทึกยอดนี้เข้า Google Sheets ใช่หรือไม่?`);
+            if (!okForce) return;
+        }
+        const origBtnHtml = saveBtn ? saveBtn.innerHTML : "";
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = `<i data-lucide="loader-2" class="spin"></i> กำลังบันทึกปิดยอดและซิงค์เข้า Google Sheets...`;
+            refreshIcons();
+        }
+        try {
         const now = new Date();
         const yy = String(now.getFullYear()).slice(-2);
         const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -7349,6 +8393,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
 
+        const netCashDepositVal = Math.max(0, totalCashInDrawer - floatInitial);
         const settlementObj = {
             id: settleId,
             docNumber: docNumber,
@@ -7360,8 +8405,8 @@ document.addEventListener("DOMContentLoaded", () => {
             destinationAccount: destAccObj,
             accountingRows: accountingRows,
             totalCashInDrawer,
-            cashFloatInitial,
-            netCashDeposit: Math.max(0, totalCashInDrawer - floatInitial),
+            cashFloatInitial: floatInitial,
+            netCashDeposit: netCashDepositVal,
             actualPromptPay,
             onlineSales: {
                 lineman: onlineLineman,
@@ -7381,17 +8426,50 @@ document.addEventListener("DOMContentLoaded", () => {
 
         store.saveDailySettlement(settlementObj);
 
+        // Mark current shift as closed (preserving startingFloat for next open)
+        localStorage.setItem("NIMBUS_ACTIVE_SHIFT", JSON.stringify({
+            isOpen: false,
+            closedAt: now.toISOString(),
+            startingFloat: floatInitial,
+            lastSettlementId: settleId
+        }));
+        updateShiftBadgeUI();
+
+        let cloudStatusLine = "💾 บันทึกลงเครื่องเรียบร้อย (ยังไม่ได้ตั้งค่า Google Sheets)";
         if (window.posGoogleSync && window.posGoogleSync.isConfigured()) {
             try {
                 await window.posGoogleSync.syncDailySettlement(settlementObj);
-                if (window.showToast) window.showToast("บันทึกปิดยอดรายวัน และซิงค์ Google Sheets (รายได้หน้าร้าน & รายการบัญชี) เรียบร้อยแล้ว ✅", "success", 3500);
-                else alert("บันทึกปิดยอดรายวัน และซิงค์ Google Sheets เรียบร้อยแล้ว");
+                cloudStatusLine = "☁️ ซิงค์เข้า Google Sheets ('รายได้หน้าร้าน' & 'รายการบัญชี') สำเร็จ 100% ✅";
             } catch (err) {
-                alert("บันทึกข้อมูลในเครื่องเรียบร้อย แต่พบข้อผิดพลาดในการซิงค์ Google: " + err.message);
+                cloudStatusLine = "⚠️ บันทึกลงเครื่องแล้ว แต่ซิงค์ Google Sheets ไม่สำเร็จ: " + err.message;
             }
-        } else {
-            if (window.showToast) window.showToast("บันทึกปิดยอดรายวันลงในเครื่องเรียบร้อยแล้ว ✅", "success", 3000);
-            else alert("บันทึกปิดยอดรายวันลงในเครื่องเรียบร้อยแล้ว");
+        }
+
+        const totalRemit = netCashDepositVal + actualPromptPay;
+        const summaryReport =
+            `✅ ปิดกะและบันทึกยอดรายวันสำเร็จ! (${docNumber})\n` +
+            `──────────────────────────\n` +
+            `💵 เงินสดนับได้ในลิ้นชัก: ฿${totalCashInDrawer.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `🪙 หักเงินทอนตั้งต้นเปิดกะ: -฿${floatInitial.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `💰 ยอดเงินสดสุทธิที่ต้องนำส่ง: ฿${netCashDepositVal.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `📱 ยอดเงินโอน (PromptPay): ฿${actualPromptPay.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `🛵 ยอดขายออนไลน์เสริม: ฿${(onlineLineman + onlineGov).toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `💸 ค่าใช้จ่ายหน้าร้าน: ฿${totalExpenses.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `──────────────────────────\n` +
+            `🏦 รวมยอดนำส่ง (สดสุทธิ + โอน): ฿${totalRemit.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n` +
+            `${cloudStatusLine}`;
+
+        if (window.showToast) window.showToast("✅ ปิดกะและบันทึกยอดรายวันเรียบร้อยแล้ว!", "success", 3500);
+        alert(summaryReport);
+        } catch (fatalSettleErr) {
+            console.error("[Settlement] Save Error:", fatalSettleErr);
+            alert("❌ เกิดข้อผิดพลาดในการบันทึกปิดยอด: " + (fatalSettleErr.message || fatalSettleErr));
+        } finally {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.innerHTML = origBtnHtml;
+                refreshIcons();
+            }
         }
     });
 
@@ -7421,13 +8499,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!banner) return;
 
         if (store.cartMember) {
-            const maskedPhone = maskPhoneNumber(store.cartMember.phone);
+            const fullPhone = store.cartMember.phone || "-";
             banner.innerHTML = `
                 <div class="cart-member-info">
                     <div class="cart-member-avatar">${store.cartMember.name ? store.cartMember.name.charAt(0) : '👤'}</div>
                     <div class="cart-member-details">
                         <span class="cart-member-name">👤 ${store.cartMember.name}</span>
-                        <span class="cart-member-sub">📞 ${maskedPhone} | แต้มสะสม: <strong class="pts-badge">${store.cartMember.points || 0} แต้ม</strong></span>
+                        <span class="cart-member-sub">📞 ${fullPhone} | แต้มสะสม: <strong class="pts-badge">${store.cartMember.points || 0} แต้ม</strong></span>
                     </div>
                 </div>
                 <button class="btn-remove-cart-member" id="btn-remove-cart-member" title="ยกเลิกสมาชิกจากบิลนี้">
@@ -7457,42 +8535,49 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         redeemBox.innerHTML = "";
 
-        const reqPoints = store.loyaltySettings.redeemPoints || 10;
-        const discountVal = store.loyaltySettings.redeemDiscount || 70;
+        const reqPoints = Number(store.loyaltySettings.redeemPoints || 10);
+        const discountVal = Number(store.loyaltySettings.redeemDiscount || 70);
         const totals = store.getCartTotals();
 
         if (store.cartMember) {
-            const hasPoints = (store.cartMember.points || 0) >= reqPoints;
-            const hasEligibleItems = (totals.eligibleRedeemCount || 0) > 0;
-            const canRedeem = hasPoints && hasEligibleItems;
+            const hasPoints = Number(store.cartMember.points || 0) >= reqPoints;
+            const hasItems = store.cart && store.cart.length > 0;
+            const fullPhone = store.cartMember.phone || "-";
 
             let redeemActionHtml = "";
-            if (canRedeem) {
+            if (hasPoints && hasItems) {
+                const optionsHtml = [
+                    `<option value="">-- เลือกเมนูที่จะใช้ ${reqPoints} แต้มลด (สูงสุด ฿${discountVal}) --</option>`,
+                    ...store.cart.map(it => {
+                        const cid = it.cartItemId || it.product.id;
+                        const lineAmt = store.getItemUnitPrice(it) * Number(it.qty || 1);
+                        const discPreview = Math.min(discountVal, lineAmt);
+                        const selected = (store.isRedeemingPoints && store.redeemedCartItemId === cid) ? "selected" : "";
+                        return `<option value="${cid}" ${selected}>${it.product.name} (ลด -฿${discPreview.toLocaleString()})</option>`;
+                    })
+                ].join("");
                 redeemActionHtml = `
-                    <label class="checkbox-label" style="cursor: pointer; display: flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; color: #15803d; font-weight: 700; background: #ffffff; padding: 0.35rem 0.75rem; border-radius: var(--radius-md); border: 1px solid #86efac;">
-                        <input type="checkbox" id="chk-redeem-points" ${store.isRedeemingPoints ? 'checked' : ''}>
-                        <span>ใช้ ${reqPoints} แต้ม แลกส่วนลด ${discountVal}฿</span>
-                    </label>
+                    <select id="select-checkout-redeem-item" class="form-control form-control-sm" style="max-width: 260px; font-size: 0.82rem; font-weight: 700; color: #15803d; border: 1.5px solid #86efac; background: #ffffff;">
+                        ${optionsHtml}
+                    </select>
                 `;
-            } else if (hasPoints && !hasEligibleItems) {
-                redeemActionHtml = `<span class="text-muted text-sm" style="font-size: 0.8rem; color: #b45309; font-weight: 600;">(ไม่มีสินค้าในหมวดที่แลกแต้มได้)</span>`;
-            } else {
-                redeemActionHtml = `<span class="text-muted text-sm" style="font-size: 0.8rem;">(แต้มไม่พอแลกส่วนลด)</span>`;
+            } else if (!hasPoints) {
+                redeemActionHtml = `<span class="text-muted text-sm" style="font-size: 0.8rem;">(แต้มไม่พอแลกส่วนลด — ต้องใช้ ${reqPoints} แต้ม)</span>`;
             }
 
             redeemBox.innerHTML = `
-                <div class="checkout-redeem-box mt-2" style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: var(--radius-md); padding: 0.75rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;">
-                    <div class="checkout-member-chip" style="display: flex; align-items: center; gap: 0.75rem;">
-                        <div style="width: 38px; height: 38px; border-radius: 50%; background-color: #16a34a; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; flex-shrink: 0;">👤</div>
+                <div class="checkout-redeem-box mt-2" style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1.5px solid #86efac; border-radius: var(--radius-md); padding: 0.7rem 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; flex-wrap: wrap;">
+                    <div class="checkout-member-chip" style="display: flex; align-items: center; gap: 0.65rem;">
+                        <div style="width: 36px; height: 36px; border-radius: 50%; background-color: #16a34a; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; flex-shrink: 0;">👤</div>
                         <div style="display: flex; flex-direction: column;">
-                            <div style="font-weight: 700; color: #14532d; font-size: 0.95rem; display: flex; align-items: center; gap: 0.4rem;">
-                                <span>สมาชิก: ${store.cartMember.name}</span>
+                            <div style="font-weight: 700; color: #14532d; font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem;">
+                                <span>${store.cartMember.name}</span>
                                 <span class="badge" style="background-color: #16a34a; color: #fff; font-size: 0.72rem; padding: 2px 7px; border-radius: 9999px;">${store.cartMember.points || 0} แต้ม</span>
                             </div>
-                            <small style="color: #166534; font-weight: 500; margin-top: 1px;">📞 ${maskPhoneNumber(store.cartMember.phone)}</small>
+                            <small style="color: #166534; font-weight: 600; margin-top: 1px;">📞 ${fullPhone}</small>
                         </div>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
                         ${redeemActionHtml}
                         <button type="button" class="btn-remove-cart-member" id="btn-remove-checkout-member" title="ยกเลิก/เปลี่ยนสมาชิก" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; border: none; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; cursor: pointer;">
                             <i data-lucide="x"></i>
@@ -7500,8 +8585,16 @@ document.addEventListener("DOMContentLoaded", () => {
                     </div>
                 </div>
             `;
-            redeemBox.querySelector("#chk-redeem-points")?.addEventListener("change", (e) => {
-                store.toggleRedeemPoints(e.target.checked);
+            redeemBox.querySelector("#select-checkout-redeem-item")?.addEventListener("change", (e) => {
+                const chosenId = e.target.value;
+                if (chosenId) {
+                    store.isRedeemingPoints = true;
+                    store.redeemedCartItemId = chosenId;
+                } else {
+                    store.isRedeemingPoints = false;
+                    store.redeemedCartItemId = null;
+                }
+                store.notifyListeners();
                 updateCheckoutTotalsDisplay();
             });
             redeemBox.querySelector("#btn-remove-checkout-member")?.addEventListener("click", () => {
@@ -7514,7 +8607,7 @@ document.addEventListener("DOMContentLoaded", () => {
             redeemBox.innerHTML = `
                 <div style="display: flex; justify-content: flex-end; margin-top: 0.5rem;">
                     <button type="button" id="btn-checkout-member-search" class="btn btn-secondary btn-sm">
-                        <i data-lucide="user-plus"></i> + บันทึกสมาชิก / สะสมแต้ม
+                        <i data-lucide="user-plus"></i> + ค้นหาสมาชิก / สะสมแต้ม
                     </button>
                 </div>
             `;
@@ -7559,29 +8652,43 @@ document.addEventListener("DOMContentLoaded", () => {
         if (input) input.focus();
     }
 
-    // Render Member Search Results inside Pop-up Modal (Right Column)
+    // Render Member Search Results inside Pop-up Modal (Left Column — ONLY after typing/pressing digits!)
     function renderMemberSearchResults() {
         const container = document.getElementById("member-search-results-list");
         const countLabel = document.getElementById("member-search-count-label");
         if (!container) return;
 
         container.innerHTML = "";
+        const q = (memberSearchQuery || "").trim();
 
-        const results = store.searchMembers(memberSearchQuery);
-        if (countLabel) countLabel.textContent = `สมาชิกที่พบ (${results.length} รายชื่อ)`;
+        // Do NOT show member list until the user types or presses at least 1 character/digit
+        if (!q) {
+            if (countLabel) countLabel.textContent = "กรุณาพิมพ์ชื่อ หรือกดตัวเลขเบอร์โทรด้านขวาเพื่อค้นหา";
+            container.innerHTML = `
+                <div class="text-muted text-center py-5" style="opacity: 0.75;">
+                    <i data-lucide="search" style="width: 36px; height: 36px; opacity: 0.35; margin-bottom: 0.5rem;"></i>
+                    <p style="margin: 0; font-size: 0.88rem;">พิมพ์ชื่อ หรือกดตัวเลขเบอร์โทร (เช่น 0, 093, 4433, 3799)</p>
+                </div>
+            `;
+            refreshIcons();
+            return;
+        }
+
+        const results = store.searchMembers(q);
+        if (countLabel) countLabel.textContent = `พบสมาชิกที่ตรงกัน (${results.length} รายชื่อ)`;
 
         if (results.length === 0) {
             container.innerHTML = `
                 <div class="text-muted text-center py-4">
-                    <i data-lucide="user-x" style="width: 40px; height: 40px; opacity: 0.4; margin-bottom: 0.5rem;"></i>
-                    <p class="mb-2">ไม่พบสมาชิกที่ตรงกับ "${memberSearchQuery}"</p>
+                    <i data-lucide="user-x" style="width: 36px; height: 36px; opacity: 0.4; margin-bottom: 0.5rem;"></i>
+                    <p class="mb-2">ไม่พบสมาชิกที่ตรงกับ "${q}"</p>
                     <button type="button" id="btn-quick-add-member" class="btn btn-primary btn-sm">
-                        <i data-lucide="user-plus"></i> + สมัครสมาชิก "${memberSearchQuery || 'ใหม่'}"
+                        <i data-lucide="user-plus"></i> + สมัครสมาชิก "${q}"
                     </button>
                 </div>
             `;
             container.querySelector("#btn-quick-add-member")?.addEventListener("click", () => {
-                openAddEditMemberModal(null, memberSearchQuery);
+                openAddEditMemberModal(null, q);
             });
             refreshIcons();
             return;
@@ -7589,33 +8696,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
         results.forEach(mem => {
             const card = document.createElement("div");
-            card.className = "member-result-card";
+            card.className = "member-result-card member-result-single-line";
             card.innerHTML = `
-                <div class="member-card-left">
-                    <div class="member-card-icon">👤</div>
-                    <div class="member-card-info">
-                        <h4>${mem.name}</h4>
-                        <p>📞 ${maskPhoneNumber(mem.phone)} (${mem.phone})</p>
-                    </div>
-                </div>
-                <div class="member-card-right">
-                    <div class="member-card-pts">
-                        <strong>${mem.points || 0} แต้ม</strong>
-                        <span>${mem.visitCount || 0} ครั้งที่มา</span>
-                    </div>
-                    <button class="btn btn-primary btn-sm">เลือกเข้าบิล</button>
-                </div>
+                <span class="mem-row-name" title="${mem.name}">${mem.name}</span>
+                <span class="mem-row-phone">${mem.phone || "-"}</span>
+                <span class="mem-row-pts">${mem.points || 0} แต้ม</span>
+                <button type="button" class="btn btn-primary btn-xs mem-row-select-btn">เลือก</button>
             `;
 
             card.addEventListener("click", () => {
                 if (activeTargetOrderIdForMember) {
-                    // Attach to existing completed order
                     store.attachMemberToCompletedOrder(activeTargetOrderIdForMember, mem.id);
                     const updatedOrder = store.orders.find(o => o.id === activeTargetOrderIdForMember);
                     if (updatedOrder) openSuccessModal(updatedOrder);
                     if (window.showToast) window.showToast(`บันทึกสมาชิก "${mem.name}" เข้าบิลเรียบร้อย`, "success");
                 } else {
-                    // Attach to current active cart
                     store.setCartMember(mem);
                     renderCheckoutRedeemBox();
                     updateCheckoutTotalsDisplay();
