@@ -3061,16 +3061,49 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function printCurrentReceiptSmart(orderObj = null, isTestPrint = false) {
         const isAndroid = /Android/i.test(navigator.userAgent || "");
+        const paperSize = (store && store.shopInfo && store.shopInfo.receiptPaperSize) || "80mm";
+        const paperWidthMm = paperSize === "58mm" ? 58 : 80;
+
+        // 1) PRIORITY 1: Native NimbusPOS Android APK Direct ESC/POS Thermal Printer (like Loyverse — NO A4 dialog!)
+        if (window.NimbusAndroid && typeof window.NimbusAndroid.printReceiptImage === "function") {
+            try {
+                const imgUrl = buildThermalReceiptCanvasDataUrl(orderObj, isTestPrint);
+                const b64 = String(imgUrl || "").replace(/^data:image\/png;base64,/, "");
+                const resJson = window.NimbusAndroid.printReceiptImage(b64, paperWidthMm);
+                let parsed = null;
+                try { parsed = JSON.parse(resJson || "{}"); } catch (e) {}
+                if (parsed && parsed.ok) {
+                    if (typeof showToast === "function") {
+                        showToast(`🖨️ พิมพ์ใบเสร็จออกเครื่องพิมพ์ (${parsed.printer || "Thermal"}) เรียบร้อยแล้ว`, "success", 2400);
+                    }
+                    return;
+                } else {
+                    const errMsg = (parsed && parsed.error) ? parsed.error : "ยังไม่ได้เชื่อมต่อเครื่องพิมพ์";
+                    if (typeof showToast === "function") {
+                        showToast(`⚠️ ${errMsg} — กำลังเปิดหน้าเลือกเครื่องพิมพ์...`, "warning", 3500);
+                    }
+                    if (typeof window.NimbusAndroid.openPrinterPicker === "function") {
+                        window.NimbusAndroid.openPrinterPicker();
+                    }
+                    return;
+                }
+            } catch (err) {
+                console.warn("[NimbusAndroid Print Error]", err);
+            }
+        }
+
+        // 2) PRIORITY 2: Android Chrome (outside APK) — default to RawBT Thermal Printer instead of ISO A4 dialog!
         const savedMode = (store && store.shopInfo && store.shopInfo.androidPrintMode) || "";
-        // On Android POS: default automatically to RawBT Built-in Thermal Printer (avoiding PC ISO A4 dialog!)
-        const mode = savedMode || (isAndroid ? "rawbt_image" : (document.getElementById("set-android-print-mode")?.value || "standard"));
+        const mode = isAndroid
+            ? (savedMode === "standard_pc" ? "standard" : "rawbt_image")
+            : (savedMode || document.getElementById("set-android-print-mode")?.value || "standard");
 
         if (mode === "rawbt_image") {
             try {
                 const imgUrl = buildThermalReceiptCanvasDataUrl(orderObj, isTestPrint);
                 sendCanvasToRawBT(imgUrl);
                 if (typeof showToast === "function") {
-                    showToast("🖨️ ส่งภาพใบเสร็จเข้าเครื่องพิมพ์ใบเสร็จ Android (RawBT) แล้ว — หากยังไม่พิมพ์ให้เปิดแอป RawBT และเลือกเครื่องพิมพ์ในตัว", "success", 3800);
+                    showToast("🖨️ ส่งภาพใบเสร็จเข้าเครื่องพิมพ์ใบเสร็จ Android (RawBT) แล้ว — หรือติดตั้งแอป NimbusPOS.apk เพื่อพิมพ์ตรงแบบ Loyverse", "success", 3800);
                 }
                 return;
             } catch (err) {
@@ -3100,6 +3133,14 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     initPwaOfflineSupport();
+
+    document.getElementById("btn-native-printer-picker")?.addEventListener("click", () => {
+        if (window.NimbusAndroid && typeof window.NimbusAndroid.openPrinterPicker === "function") {
+            window.NimbusAndroid.openPrinterPicker();
+        } else if (typeof showToast === "function") {
+            showToast("📱 ปุ่มนี้ใช้สำหรับเลือกเครื่องพิมพ์ตรงในแอป NimbusPOS.apk บนเครื่อง Android POS ครับ", "info", 3500);
+        }
+    });
 
     document.getElementById("btn-test-android-printer")?.addEventListener("click", () => {
         printCurrentReceiptSmart(null, true);
