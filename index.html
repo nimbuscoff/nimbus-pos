@@ -29,8 +29,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
     <!-- App Styles -->
-    <link rel="stylesheet" href="css/style.css?v=20261223-2">
-    <link rel="stylesheet" href="css/receipt.css?v=20261223-2">
+    <link rel="stylesheet" href="css/style.css?v=20261224-1">
+    <link rel="stylesheet" href="css/receipt.css?v=20261224-1">
 </head>
 <body class="theme-light">
     <div id="app" class="app-container">
@@ -2891,20 +2891,27 @@
                             <div id="pay-panel-promptpay" class="pay-panel">
                                 <div class="promptpay-box">
                                     <div class="promptpay-header">
-                                        <span class="pp-logo">THAI PROMPTPAY</span>
+                                        <div class="pp-logo-svg-wrap" aria-label="PromptPay พร้อมเพย์">
+                                            <svg viewBox="0 0 210 54" width="168" height="43" xmlns="http://www.w3.org/2000/svg" role="img">
+                                                <rect x="1" y="1" width="208" height="52" rx="10" fill="#003b71" stroke="#00a3e0" stroke-width="2"/>
+                                                <rect x="12" y="11" width="32" height="32" rx="6" fill="#ffffff"/>
+                                                <path d="M18 17h8v8h-8zm12 0h8v8h-8zM18 29h8v8h-8zm12 4h4v4h-4zm4-4h4v4h-4z" fill="#003b71"/>
+                                                <text x="54" y="27" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" letter-spacing="0.4">PromptPay</text>
+                                                <text x="54" y="43" fill="#7dd3fc" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="700">พร้อมเพย์</text>
+                                            </svg>
+                                        </div>
                                         <div class="pp-account-info">
                                             <div id="pp-account-name" class="pp-name-display">ชื่อบัญชี: -</div>
-                                            <small id="pp-account-number" class="pp-number-display">เบอร์: 08X-XXX-XXXX</small>
+                                            <small id="pp-account-number" class="pp-number-display hidden" style="display:none !important;"></small>
                                         </div>
                                     </div>
                                     <div id="qrcode-container" class="qrcode-wrapper">
                                         <!-- QR Injected here -->
                                     </div>
                                     <div class="pp-amount-tag">
-                                        <span>สแกนจ่ายจำนวน</span>
                                         <h3 id="pp-amount-display">฿0.00</h3>
                                     </div>
-                                    <p class="text-muted text-sm"><i data-lucide="check-circle-2"></i> ลูกค้าสแกนเรียบร้อยแล้ว ให้กดปุ่มยืนยันชำระเงิน</p>
+                                    <p class="text-muted text-sm" style="margin: 0;"><i data-lucide="check-circle-2"></i> ลูกค้าสแกนเรียบร้อยแล้ว ให้กดปุ่มยืนยันชำระเงิน</p>
                                 </div>
                             </div>
 
@@ -6497,19 +6504,19 @@
     </script>
 
     <!-- App Main JS Modules -->
-    <script src="js/data.js?v=20261223-2"></script>
-    <script src="js/nimbus-catalog-seed.js?v=20261223-2"></script>
-    <script src="js/store.js?v=20261223-2"></script>
-    <script src="js/promptpay.js?v=20261223-2"></script>
-    <script src="js/icons.js?v=20261223-2"></script>
-    <script src="js/google-sync.js?v=20261223-2"></script>
-    <script src="js/roster.js?v=20261223-2"></script>
-    <script src="js/staff.js?v=20261223-2"></script>
-    <script src="js/invoice-scanner.js?v=20261223-2"></script>
-    <script src="js/accounting-ledger.js?v=20261223-2"></script>
-    <script src="js/app.js?v=20261223-2"></script>
+    <script src="js/data.js?v=20261224-1"></script>
+    <script src="js/nimbus-catalog-seed.js?v=20261224-1"></script>
+    <script src="js/store.js?v=20261224-1"></script>
+    <script src="js/promptpay.js?v=20261224-1"></script>
+    <script src="js/icons.js?v=20261224-1"></script>
+    <script src="js/google-sync.js?v=20261224-1"></script>
+    <script src="js/roster.js?v=20261224-1"></script>
+    <script src="js/staff.js?v=20261224-1"></script>
+    <script src="js/invoice-scanner.js?v=20261224-1"></script>
+    <script src="js/accounting-ledger.js?v=20261224-1"></script>
+    <script src="js/app.js?v=20261224-1"></script>
     <!-- Deferred Apps Script bundle (loaded after app init so startup stays fast) -->
-    <script src="js/code-gs-bundle.js?v=20261223-2" defer></script>
+    <script src="js/code-gs-bundle.js?v=20261224-1" defer></script>
 </body>
 </html>
 

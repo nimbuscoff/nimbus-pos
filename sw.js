@@ -5,11 +5,12 @@
      -> Online gets latest bugfixes immediately; Offline serves cached app smoothly!
    - External APIs (Google Apps Script, Gemini API, Drive): Network-Only (never cached)
    ========================================================================== */
-const CACHE_NAME = "nimbus-pos-cache-v20261223-2";
+const CACHE_NAME = "nimbus-pos-cache-v20261224-1";
 
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
+  "./android-diag.html",
   "./scanner.html",
   "./invoice-upload.html",
   "./manifest.json",

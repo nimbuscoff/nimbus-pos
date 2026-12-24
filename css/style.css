@@ -11396,6 +11396,38 @@ body {
     flex-shrink: 0;
 }
 
+/* ==========================================================================
+   9. ANDROID LOW-RAM (4GB) LITE PERFORMANCE MODE
+      Disables expensive GPU backdrop-filter blur & heavy shadows/animations
+      so Android POS terminals stay 60fps smooth!
+   ========================================================================== */
+body.android-lite-mode .modal-backdrop,
+body.android-lite-mode .navbar,
+body.android-lite-mode .card,
+body.android-lite-mode .dropdown-menu,
+body.android-lite-mode .nav-dropdown-menu {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body.android-lite-mode .modal-backdrop {
+    background-color: rgba(15, 23, 42, 0.58) !important;
+}
+body.android-lite-mode .product-card,
+body.android-lite-mode .cart-item,
+body.android-lite-mode .card {
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+    transition: none !important;
+}
+body.android-lite-mode .product-card:hover {
+    transform: none !important;
+}
+.pp-logo-svg-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+}
+
 /* Custom Page Edit Mode Banner (shown ONLY on long-press) */
 .custom-page-edit-banner {
     display: flex;

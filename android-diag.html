@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Nimbus Android POS — ตัวเก็บสเปกและทดสอบประสิทธิภาพเครื่อง</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: #f1f5ff; color: #0f172a;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .card {
+      background: #ffffff; border: 1.5px solid #dbe4ff; border-radius: 14px;
+      padding: 18px; margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 6px 0; font-size: 1.25rem; color: #1e3a8a; }
+    p.sub { margin: 0; font-size: 0.88rem; color: #475569; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    button {
+      border: none; border-radius: 10px; padding: 12px 18px; font-size: 0.95rem;
+      font-weight: 700; cursor: pointer;
+    }
+    .btn-primary { background: #3b5bdb; color: #fff; flex: 1; min-width: 200px; }
+    .btn-success { background: #0ca678; color: #fff; }
+    .btn-outline { background: #eef4ff; color: #1d4ed8; border: 1.5px solid #93b4ff; }
+    .btn-warn { background: #fff7ed; color: #c2410c; border: 1.5px solid #fdba74; }
+    pre {
+      background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px;
+      overflow-x: auto; font-size: 0.78rem; line-height: 1.45; max-height: 420px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+    .metric { background: #f8faff; border: 1px solid #dbe4ff; border-radius: 10px; padding: 10px; }
+    .metric .k { font-size: 0.74rem; color: #64748b; }
+    .metric .v { font-size: 1rem; font-weight: 800; color: #1e3a8a; margin-top: 2px; word-break: break-word; }
+    #bench-stage { position: fixed; left: -9999px; top: 0; width: 900px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>🤖 Nimbus Android POS Diagnostic Agent</h1>
+      <p class="sub">เก็บข้อมูลสเปกเครื่อง Android, RAM, CPU, GPU, ความเร็วการแสดงผล และเครื่องพิมพ์ใบเสร็จ เพื่อส่งกลับมาวิเคราะห์และปรับจูนความลื่นให้ตรงรุ่นเครื่องนี้</p>
+      <div class="btn-row">
+        <button class="btn-primary" id="btn-run">🔍 เริ่มตรวจสเปกและทดสอบเครื่อง</button>
+        <button class="btn-success" id="btn-download" disabled>💾 ดาวน์โหลดรายงาน (.json)</button>
+        <button class="btn-outline" id="btn-copy" disabled>📋 คัดลอกรายงาน</button>
+        <button class="btn-warn" id="btn-test-rawbt">🖨️ ทดสอบยิง RawBT</button>
+      </div>
+    </div>
+
+    <div class="card" id="summary-card" style="display:none;">
+      <strong style="font-size:0.95rem;">📊 สรุปผลตรวจเครื่อง</strong>
+      <div class="grid" id="metrics-grid"></div>
+    </div>
+
+    <div class="card">
+      <strong style="font-size:0.92rem;">📄 รายงานฉบับเต็ม (ส่งไฟล์นี้หรือคัดลอกข้อความนี้ให้บอส)</strong>
+      <pre id="report-pre">กดปุ่ม "🔍 เริ่มตรวจสเปกและทดสอบเครื่อง" ด้านบนเพื่อเริ่มเก็บข้อมูล...</pre>
+    </div>
+  </div>
+  <div id="bench-stage"></div>
+
+  <script>
+    let lastReport = null;
+
+    function getGpuInfo() {
+      try {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        if (!gl) return { webgl: false };
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        return {
+          webgl: true,
+          vendor: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+          renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+          maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE)
+        };
+      } catch (e) {
+        return { webgl: false, error: e.message };
+      }
+    }
+
+    async function measureFps(durationMs = 1000) {
+      return new Promise((resolve) => {
+        let frames = 0;
+        const start = performance.now();
+        function tick(now) {
+          frames++;
+          if (now - start >= durationMs) {
+            resolve(Math.round((frames * 1000) / (now - start)));
+          } else {
+            requestAnimationFrame(tick);
+          }
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function benchDom274Cards() {
+      const stage = document.getElementById('bench-stage');
+      const t0 = performance.now();
+      let html = '';
+      for (let i = 0; i < 274; i++) {
+        html += `<div style="display:inline-block;width:110px;height:90px;border:1px solid #ccc;padding:6px;margin:2px;"><b>Menu ${i}</b><div>฿65</div></div>`;
+      }
+      stage.innerHTML = html;
+      void stage.offsetHeight; // force layout
+      const ms = Math.round((performance.now() - t0) * 10) / 10;
+      stage.innerHTML = '';
+      return ms;
+    }
+
+    function benchThermalCanvas() {
+      const t0 = performance.now();
+      const c = document.createElement('canvas');
+      c.width = 576; c.height = 900;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 576, 900);
+      ctx.fillStyle = '#000'; ctx.font = 'bold 26px sans-serif';
+      for (let i = 0; i < 25; i++) ctx.fillText(`รายการทดสอบเมนูที่ ${i + 1}   ฿65.00`, 20, 40 + i * 32);
+      const url = c.toDataURL('image/png');
+      return { ms: Math.round((performance.now() - t0) * 10) / 10, pngBytes: Math.round(url.length * 0.75) };
+    }
+
+    async function runDiagnostics() {
+      const btn = document.getElementById('btn-run');
+      btn.disabled = true;
+      btn.textContent = '⏳ กำลังตรวจสเปกและทดสอบความเร็ว...';
+
+      let storage = null;
+      try {
+        if (navigator.storage && navigator.storage.estimate) {
+          const est = await navigator.storage.estimate();
+          storage = {
+            quotaMB: Math.round((est.quota || 0) / (1024 * 1024)),
+            usageMB: Math.round(((est.usage || 0) / (1024 * 1024)) * 100) / 100
+          };
+        }
+      } catch (e) {}
+
+      let mem = null;
+      if (performance && performance.memory) {
+        mem = {
+          jsHeapLimitMB: Math.round(performance.memory.jsHeapSizeLimit / (1024 * 1024)),
+          totalJSHeapMB: Math.round(performance.memory.totalJSHeapSize / (1024 * 1024)),
+          usedJSHeapMB: Math.round(performance.memory.usedJSHeapSize / (1024 * 1024))
+        };
+      }
+
+      const dom274Ms = benchDom274Cards();
+      const canvasBench = benchThermalCanvas();
+      const fps = await measureFps(1000);
+
+      let lsUsedKB = 0;
+      try {
+        let totalChars = 0;
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          totalChars += (k.length + (localStorage.getItem(k) || '').length);
+        }
+        lsUsedKB = Math.round((totalChars * 2) / 1024);
+      } catch (e) {}
+
+      const report = {
+        collectedAt: new Date().toISOString(),
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        hardware: {
+          deviceMemoryGB: navigator.deviceMemory || 'unknown',
+          cpuCores: navigator.hardwareConcurrency || 'unknown',
+          maxTouchPoints: navigator.maxTouchPoints || 0,
+          gpu: getGpuInfo()
+        },
+        screen: {
+          screenWidth: screen.width,
+          screenHeight: screen.height,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          devicePixelRatio: window.devicePixelRatio || 1
+        },
+        performance: {
+          fpsIdle: fps,
+          render274CardsMs: dom274Ms,
+          thermalCanvasMs: canvasBench.ms,
+          thermalCanvasPngBytes: canvasBench.pngBytes,
+          jsMemory: mem,
+          localStorageUsedKB: lsUsedKB,
+          storageEstimate: storage
+        },
+        printerApis: {
+          hasWebUSB: 'usb' in navigator,
+          hasWebBluetooth: 'bluetooth' in navigator,
+          hasWebSerial: 'serial' in navigator,
+          hasServiceWorker: 'serviceWorker' in navigator,
+          online: navigator.onLine
+        }
+      };
+
+      lastReport = report;
+      document.getElementById('report-pre').textContent = JSON.stringify(report, null, 2);
+      document.getElementById('btn-download').disabled = false;
+      document.getElementById('btn-copy').disabled = false;
+
+      const grid = document.getElementById('metrics-grid');
+      const items = [
+        ['RAM (Browser)', report.hardware.deviceMemoryGB + ' GB'],
+        ['CPU Cores', report.hardware.cpuCores + ' cores'],
+        ['หน้าจอ (Viewport)', `${report.screen.viewportWidth}×${report.screen.viewportHeight} (DPR ${report.screen.devicePixelRatio})`],
+        ['FPS หน้าจอ', `${report.performance.fpsIdle} FPS`],
+        ['เรนเดอร์ 274 การ์ด', `${report.performance.render274CardsMs} ms`],
+        ['สร้างภาพใบเสร็จ', `${report.performance.thermalCanvasMs} ms`],
+        ['WebUSB / BT', `${report.printerApis.hasWebUSB ? 'USB✅' : 'USB❌'} / ${report.printerApis.hasWebBluetooth ? 'BT✅' : 'BT❌'}`],
+        ['GPU', (report.hardware.gpu && report.hardware.gpu.renderer) ? String(report.hardware.gpu.renderer).slice(0, 32) : '-']
+      ];
+      grid.innerHTML = items.map(([k, v]) => `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+      document.getElementById('summary-card').style.display = 'block';
+
+      btn.disabled = false;
+      btn.textContent = '🔄 ตรวจใหม่อีกครั้ง';
+    }
+
+    document.getElementById('btn-run').addEventListener('click', runDiagnostics);
+    window.addEventListener('DOMContentLoaded', () => { setTimeout(runDiagnostics, 150); });
+
+    document.getElementById('btn-download').addEventListener('click', () => {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `android-pos-report-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    });
+
+    document.getElementById('btn-copy').addEventListener('click', async () => {
+      if (!lastReport) return;
+      const txt = JSON.stringify(lastReport, null, 2);
+      try {
+        await navigator.clipboard.writeText(txt);
+        alert('✅ คัดลอกรายงานแล้ว ส่งวางในแชทให้บอสได้เลยครับ!');
+      } catch (e) {
+        prompt('คัดลอกข้อความนี้:', txt);
+      }
+    });
+
+    document.getElementById('btn-test-rawbt').addEventListener('click', () => {
+      const c = document.createElement('canvas');
+      c.width = 384; c.height = 180;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 384, 180);
+      ctx.fillStyle = '#000'; ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('NIMBUS POS TEST', 192, 65);
+      ctx.font = '20px sans-serif';
+      ctx.fillText('ทดสอบเครื่องพิมพ์ใบเสร็จ Android', 192, 115);
+      const b64 = c.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+      window.location.href = 'rawbt:data:image/png;base64,' + b64;
+    });
+  </script>
+</body>
+</html>

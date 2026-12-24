@@ -3010,6 +3010,17 @@ document.addEventListener("DOMContentLoaded", () => {
         return canvas.toDataURL("image/png");
     }
 
+    // Auto-enable Android Low-RAM Lite Mode (disables GPU blur/heavy shadows on 4GB RAM Android POS)
+    (function enableAndroidLiteModeIfNeeded() {
+        try {
+            const isAndroid = /Android/i.test(navigator.userAgent || "");
+            const lowRam = typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 4;
+            if (isAndroid || lowRam) {
+                document.body.classList.add("android-lite-mode");
+            }
+        } catch (e) {}
+    })();
+
     function sendCanvasToRawBT(dataUrl) {
         const b64 = String(dataUrl || "").replace(/^data:image\/png;base64,/, "");
         if (!b64) return false;
@@ -3018,16 +3029,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function printCurrentReceiptSmart(orderObj = null, isTestPrint = false) {
-        const mode = (store && store.shopInfo && store.shopInfo.androidPrintMode)
-            || document.getElementById("set-android-print-mode")?.value
-            || "standard";
+        const isAndroid = /Android/i.test(navigator.userAgent || "");
+        const savedMode = (store && store.shopInfo && store.shopInfo.androidPrintMode) || "";
+        // On Android POS: default automatically to RawBT Built-in Thermal Printer (avoiding PC ISO A4 dialog!)
+        const mode = savedMode || (isAndroid ? "rawbt_image" : (document.getElementById("set-android-print-mode")?.value || "standard"));
 
         if (mode === "rawbt_image") {
             try {
                 const imgUrl = buildThermalReceiptCanvasDataUrl(orderObj, isTestPrint);
                 sendCanvasToRawBT(imgUrl);
                 if (typeof showToast === "function") {
-                    showToast("🖨️ ส่งภาพใบเสร็จเข้าเครื่องพิมพ์ Android (RawBT) แล้ว", "success");
+                    showToast("🖨️ ส่งภาพใบเสร็จเข้าเครื่องพิมพ์ใบเสร็จ Android (RawBT) แล้ว — หากยังไม่พิมพ์ให้เปิดแอป RawBT และเลือกเครื่องพิมพ์ในตัว", "success", 3800);
                 }
                 return;
             } catch (err) {
