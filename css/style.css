@@ -11421,6 +11421,52 @@ body.android-lite-mode .card {
 body.android-lite-mode .product-card:hover {
     transform: none !important;
 }
+/* Skip offscreen paint for 274-item "ทั้งหมด" grid on 4-core Mali-G52 Android POS */
+#product-grid:not(.custom-page-8x4) .product-card {
+    content-visibility: auto;
+    contain-intrinsic-size: 130px 145px;
+    contain: layout style paint;
+}
+/* Eliminate 300ms tap delay on Android touchscreens */
+button, .product-card, .cat-pill, .cart-item, .pay-method-btn {
+    touch-action: manipulation;
+}
+/* Compact vertical layout tuned for Android POS 1280x720 (Chrome viewport 1280x552px) */
+@media (max-height: 620px) {
+    .top-nav, header.navbar {
+        min-height: 48px !important;
+        padding-top: 4px !important;
+        padding-bottom: 4px !important;
+    }
+    .category-bar {
+        padding: 4px 10px !important;
+        min-height: 40px !important;
+    }
+    #product-grid.custom-page-8x4 {
+        gap: 5px !important;
+        padding: 6px !important;
+    }
+    #product-grid.custom-page-8x4 .product-card {
+        padding: 4px 4px !important;
+        gap: 2px !important;
+    }
+    .modal-content, .modal-box {
+        max-height: 94vh !important;
+    }
+    #modal-checkout .modal-body,
+    #modal-receipt .modal-body {
+        padding-top: 8px !important;
+        padding-bottom: 8px !important;
+    }
+    #modal-checkout .checkout-total-banner {
+        padding: 8px 14px !important;
+        margin-bottom: 8px !important;
+    }
+    #pp-qr-canvas, #pp-qr-img {
+        max-width: 175px !important;
+        max-height: 175px !important;
+    }
+}
 .pp-logo-svg-wrap {
     display: inline-flex;
     align-items: center;

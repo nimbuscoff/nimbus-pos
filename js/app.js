@@ -69,10 +69,16 @@ document.addEventListener("DOMContentLoaded", () => {
     // ----------------------------------------------------------------------
     // 1. INITIALIZATION & ICON RENDER
     // ----------------------------------------------------------------------
+    let _refreshIconsRaf = 0;
     function refreshIcons() {
-        if (window.lucide) {
-            window.lucide.createIcons();
-        }
+        if (!window.lucide) return;
+        if (_refreshIconsRaf) return;
+        _refreshIconsRaf = requestAnimationFrame(() => {
+            _refreshIconsRaf = 0;
+            if (document.querySelector("i[data-lucide]")) {
+                window.lucide.createIcons();
+            }
+        });
     }
 
     function initClock() {
@@ -1060,9 +1066,34 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.showToast) window.showToast("ล้างเมนูออกจากช่องเรียบร้อยแล้ว", "info", 1500);
     });
 
-    function renderProductGrid() {
+    let _lastProductGridSig = "";
+    function renderProductGrid(forceRebuild = false) {
         const grid = document.getElementById("product-grid");
         if (!grid) return;
+
+        // Fast-skip 274-card DOM rebuild when only cart/discount/member changed (huge speedup on 4-core Android POS!)
+        const customPagesList = store.getCustomPages ? store.getCustomPages() : [];
+        const discList = store.getDiscountPresets ? store.getDiscountPresets() : [];
+        let prodSig = String((store.products || []).length);
+        for (let i = 0; i < (store.products || []).length; i++) {
+            const pr = store.products[i];
+            prodSig += "|" + pr.id + ":" + pr.price + ":" + pr.stock + ":" + (pr.name || "").length;
+        }
+        const gridSig = [
+            activeCategory,
+            searchQuery,
+            isCustomPageEditMode ? "E1" : "E0",
+            activeCustomPageCatDrill ? (activeCustomPageCatDrill.pageId + ":" + activeCustomPageCatDrill.catId) : "",
+            (store.categories || []).map(c => c.id + ":" + c.name + ":" + (c.color || "") + ":" + (c.image ? 1 : 0)).join(","),
+            customPagesList.map(pg => pg.id + ":" + pg.name + ":" + (pg.slots || []).join(",")).join(";"),
+            discList.map(d => d.id + ":" + d.name + ":" + d.type + ":" + d.value).join(","),
+            prodSig
+        ].join("##");
+
+        if (!forceRebuild && gridSig === _lastProductGridSig && grid.childElementCount > 0) {
+            return;
+        }
+        _lastProductGridSig = gridSig;
 
         grid.innerHTML = "";
 
@@ -9402,56 +9433,74 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // ----------------------------------------------------------------------
-    // MASTER RENDER ALL VIEWS
+    // MASTER RENDER ALL VIEWS (ACTIVE-VIEW-ONLY FOR 60FPS ON 4GB ANDROID POS)
     // ----------------------------------------------------------------------
     function renderAllViews() {
         renderUserProfileNav();
-        renderCategories();
-        renderProductGrid();
-        renderCart();
-        renderHistoryView();
-        renderInventoryView();
-        renderSettingsView();
-        renderProductOptionsView();
-        renderSettlementView();
-        renderShopBankAccountsView();
-        renderUsersView();
-        renderMembersView();
 
-        if (window.staffRosterManager) {
-            window.staffRosterManager.render();
-        }
-        if (window.staffManager) {
-            window.staffManager.render();
-        }
-        if (window.invoiceScannerApp) {
-            if (typeof window.invoiceScannerApp.populateBankAccountsDropdown === "function") window.invoiceScannerApp.populateBankAccountsDropdown();
-            if (typeof window.invoiceScannerApp.updatePaymentMethodUI === "function") window.invoiceScannerApp.updatePaymentMethodUI();
-            if (typeof window.invoiceScannerApp.renderStats === "function") window.invoiceScannerApp.renderStats();
-            if (typeof window.invoiceScannerApp.renderHistoryTable === "function") window.invoiceScannerApp.renderHistoryTable();
-            if (typeof window.invoiceScannerApp.updateApiKeyStatusUI === "function") window.invoiceScannerApp.updateApiKeyStatusUI();
-        }
-        if (window.accountingLedgerApp) {
-            if (typeof window.accountingLedgerApp.populateBankAccounts === "function") window.accountingLedgerApp.populateBankAccounts();
-            if (typeof window.accountingLedgerApp.renderStats === "function") window.accountingLedgerApp.renderStats();
-            if (typeof window.accountingLedgerApp.renderHistoryTable === "function") window.accountingLedgerApp.renderHistoryTable();
-            if (typeof window.accountingLedgerApp.updateApiKeyStatusUI === "function") window.accountingLedgerApp.updateApiKeyStatusUI();
-        }
+        const activeViewEl = document.querySelector(".app-view.view-active");
+        const activeViewId = activeViewEl ? activeViewEl.id : "view-cashier";
 
-        const checkoutModalEl = document.getElementById("modal-checkout");
-        if (checkoutModalEl && !checkoutModalEl.classList.contains("hidden")) {
-            renderCheckoutRedeemBox();
-            updateCheckoutTotalsDisplay();
+        if (activeViewId === "view-cashier") {
+            renderCategories();
+            renderProductGrid();
+            renderCart();
+
+            const checkoutModalEl = document.getElementById("modal-checkout");
+            if (checkoutModalEl && !checkoutModalEl.classList.contains("hidden")) {
+                renderCheckoutRedeemBox();
+                updateCheckoutTotalsDisplay();
+            }
+        } else if (activeViewId === "view-settings") {
+            const activePanel = document.querySelector(".settings-panel.active");
+            const panelId = activePanel ? activePanel.id : "";
+            if (panelId === "panel-inventory") {
+                renderInventoryView();
+            } else if (panelId === "panel-history") {
+                renderHistoryView();
+            } else if (panelId === "panel-payment") {
+                renderSettingsView();
+            } else if (panelId === "panel-options") {
+                renderProductOptionsView();
+            } else if (panelId === "panel-settlement") {
+                renderSettlementView();
+            } else if (panelId === "panel-bank-accounts") {
+                renderShopBankAccountsView();
+            } else if (panelId === "panel-users") {
+                renderUsersView();
+            } else if (panelId === "panel-members") {
+                renderMembersView();
+            } else if (panelId === "panel-roster" && window.staffRosterManager) {
+                window.staffRosterManager.render();
+            } else if (panelId === "panel-staff" && window.staffManager) {
+                window.staffManager.render();
+            } else {
+                renderInventoryView();
+                renderSettingsView();
+            }
+        } else if (activeViewId === "view-invoices" || activeViewId === "view-invoice-scanner") {
+            if (window.invoiceScannerApp) {
+                if (typeof window.invoiceScannerApp.populateBankAccountsDropdown === "function") window.invoiceScannerApp.populateBankAccountsDropdown();
+                if (typeof window.invoiceScannerApp.updatePaymentMethodUI === "function") window.invoiceScannerApp.updatePaymentMethodUI();
+                if (typeof window.invoiceScannerApp.renderStats === "function") window.invoiceScannerApp.renderStats();
+                if (typeof window.invoiceScannerApp.renderHistoryTable === "function") window.invoiceScannerApp.renderHistoryTable();
+                if (typeof window.invoiceScannerApp.updateApiKeyStatusUI === "function") window.invoiceScannerApp.updateApiKeyStatusUI();
+            }
+        } else if (activeViewId === "view-accounting") {
+            if (window.accountingLedgerApp) {
+                if (typeof window.accountingLedgerApp.populateBankAccounts === "function") window.accountingLedgerApp.populateBankAccounts();
+                if (typeof window.accountingLedgerApp.renderStats === "function") window.accountingLedgerApp.renderStats();
+                if (typeof window.accountingLedgerApp.renderHistoryTable === "function") window.accountingLedgerApp.renderHistoryTable();
+                if (typeof window.accountingLedgerApp.updateApiKeyStatusUI === "function") window.accountingLedgerApp.updateApiKeyStatusUI();
+            }
+        } else {
+            // Fallback for any other view
+            renderCategories();
+            renderProductGrid();
+            renderCart();
         }
 
         refreshIcons();
-
-        if (window.uiEditorEngine) {
-            window.uiEditorEngine.applySavedCustomizations();
-            if (window.uiEditorEngine.isEditMode) {
-                window.uiEditorEngine.enableEditableElements();
-            }
-        }
     }
 
     // -------------------------------------------------------------------------
